@@ -23,7 +23,7 @@ Useful options: `SETS="marl.episodes=500 chan.D_bits=1e6" ./run_all.sh quick`,
 | Stage | Module | What | Paper |
 |---|---|---|---|
 | `bank` | `scenario.py`, `fv3d.py` | Ground-truth scenarios with the 3D finite-volume solver (sheared wind, K_z(z), deposition, inflow background); stored once, sampled many times. Parallel over `WORKERS`. | Sec. III-A, V-A |
-| `dataset` | `env.py`, `sensing.py`, `channel.py`, `interp.py`, `prior.py` | Randomized UAV trajectories → low-cost readings (gain/drift/heteroscedastic noise, path averaging) → cellular uplink (Al-Hourani LoS, FIFO buffer, AoI) → Kriging field/variance per frame → physics prior (Eq. 19, Gaussian-puff operator ≠ FV truth). Sharded, parallel. | III-B, III-C, IV-B |
+| `dataset` | `env.py`, `sensing.py`, `channel.py`, `interp.py`, `prior.py` | Randomized UAV trajectories → low-cost readings (gain/drift/heteroscedastic noise, path averaging) → cellular uplink (map-based LoS on a 2.5D building map, shadowing, FIFO buffer, AoI) → Kriging field/variance per frame → physics prior (Eq. 19, Gaussian-puff operator ≠ FV truth). Sharded, parallel. | III-B, III-C, IV-B |
 | `train` | `model.py` | Wind-biased attention attribution net: localization + physics-residual strength heads; focal + MAE + sparsity + TV loss; temperature scaling. | IV-B, IV-C |
 | `marl` | `marl.py` | MAPPO (shared actor, central critic), reward = entropy reduction of calibrated presence; trained twice: comm-aware and comm-agnostic. | IV-D |
 | `evaluate` | `pipeline.py` | Policies {lawnmower, random, greedy, mappo_comm, mappo_nocomm} on test scenarios with the uplink on: OSPA, T_id, precision/recall, strength error, CRB efficiency, physics-prior-only OSPA, delivered ratio, mean altitude. | V |
@@ -44,7 +44,8 @@ All have a `--synthetic`/`--demo` mode, which `run_all.sh selftest` runs.
 
 ## Server notes (aiotcentre-02)
 
-* `VENV=1` installs requirements into `code/.venv`; the default PyPI `torch` wheel ships CUDA and works on the 3090s.
+* Environment: `bash setup_conda.sh` once (conda env `aqm`), then `conda activate aqm`.
+  Alternatively `VENV=1 ./run_all.sh ...` uses a plain venv. The default PyPI `torch` wheel ships CUDA and works on the 3090s.
 * Runtime is dominated by `dataset` (parallel, ~ cores) and `marl` (sequential rollouts; one GPU is enough).
   Rough order for `full`: bank minutes, dataset 1-3 h, train < 1 h, marl several hours, evaluate ~1 h.
 * Run inside `tmux`/`screen`; stages can be resumed with `STAGES=...`.

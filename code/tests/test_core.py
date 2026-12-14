@@ -94,15 +94,23 @@ def test_crb_scales_with_noise_and_mcrb_zero_bias_when_matched():
 
 
 # ---------------------------------------------------------------- pipeline components
-def test_channel_los_increases_with_elevation_and_buffer_drops_old():
+def test_building_los_and_buffer_drops_old():
+    from aqm.buildings import BuildingMap
     from aqm.channel import Uplink
     from aqm.config import ChannelCfg
-    u = Uplink(ChannelCfg(), 1, np.random.default_rng(0))
-    assert u.p_los(5.0) < u.p_los(30.0) < u.p_los(80.0)
+    bm = BuildingMap(1000, 1000, seed=0)
+    bm.heights[:] = 20.0
+    x0 = bm.off + bm.side / 2                     # centre of the first footprint
+    p = np.array([[x0, x0 + 3 * bm.pitch, 10.0]])
+    q = np.array([[x0, x0, 10.0]])                # same row of buildings, below the roofs
+    assert not bm.los(p, q)[0]
+    p[0, 2] = q[0, 2] = 60.0                      # both above the roofs
+    assert bm.los(p, q)[0]
+    u = Uplink(ChannelCfg(), 1, np.random.default_rng(0), bm)
     for k in range(10):
         u.enqueue(0, dict(step=k))
     u.cfg.D_bits = 1e12                           # nothing fits: only window dropping acts
-    u.transmit(np.array([[1000.0, 1000.0, 60.0]]), step=9, window=3)
+    u.transmit(np.array([[500.0, 500.0, 60.0]]), step=9, window=3)
     assert all(r["step"] > 6 for r in u.buf[0])
 
 

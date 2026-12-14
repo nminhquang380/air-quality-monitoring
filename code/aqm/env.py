@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .buildings import BuildingMap
 from .channel import Uplink
 from .config import Config
 from .dispersion import PuffOperator
@@ -43,6 +44,10 @@ class SwarmEnv:
         self.sp = SensorParams(a0=s.a0, a_rh=s.a_rh, sigma0=s.sigma0, kappa=s.kappa, sigma_b=s.sigma_b,
                                b_init_std=s.b_init_std, gain_err_std=s.gain_err_std)
         self.stations = np.array([[x, y, d.z_station] for x, y in s.stations])
+        ch = cfg.chan
+        # one fixed district map (known to the edge and to every UAV)
+        self.bmap = BuildingMap(d.Lx, d.Ly, ch.map_alpha, ch.map_beta, ch.map_gamma, seed=cfg.seed,
+                                keepout=[(x, y, ch.bs_keepout) for x, y in ch.bs_xy])
 
     # ------------------------------------------------------------------ episode
     def reset(self, j=None, comm=True):
@@ -50,12 +55,18 @@ class SwarmEnv:
         self.j = int(self.rng.integers(len(self.bank))) if j is None else int(j)
         self.t = 0
         N = s.N
-        self.pos = np.column_stack([self.rng.uniform(200, c.domain.Lx - 200, N),
-                                    self.rng.uniform(200, c.domain.Ly - 200, N),
-                                    self.rng.choice(c.domain.flight_levels, N)])
+        self.pos = np.zeros((N, 3))
+        for i in range(N):                       # start above roofs, away from peers
+            while True:
+                p = np.array([self.rng.uniform(200, c.domain.Lx - 200), self.rng.uniform(200, c.domain.Ly - 200),
+                              self.rng.choice(c.domain.flight_levels)])
+                if self.bmap.clear(p, c.chan.clearance)[0] and all(
+                        np.linalg.norm(p - self.pos[j]) > c.marl.d_min + self.delta for j in range(i)):
+                    self.pos[i] = p
+                    break
         self.sensors = [LowCostSensor(self.sp, self.rng) for _ in range(N)]
         chan = c.chan if comm else type(c.chan)(**{**c.chan.__dict__, "enabled": False})
-        self.uplink = Uplink(chan, N, self.rng)
+        self.uplink = Uplink(chan, N, self.rng, self.bmap)
         self.delivered = []          # list of reading dicts
         self._rid = 0
         # wind as measured by the edge (truth + error), used by the inversion operator
@@ -81,6 +92,9 @@ class SwarmEnv:
         wp = self.waypoints(i)
         ok = (wp[:, 0] >= 50) & (wp[:, 0] <= d.Lx - 50) & (wp[:, 1] >= 50) & (wp[:, 1] <= d.Ly - 50)
         ok &= (wp[:, 2] >= self.hmin - 1e-6) & (wp[:, 2] <= self.hmax + 1e-6)
+        mid = 0.5 * (wp + self.pos[i])
+        mid[:, 2] = wp[:, 2]
+        ok &= self.bmap.clear(wp, self.cfg.chan.clearance) & self.bmap.clear(mid, self.cfg.chan.clearance)
         m = self.cfg.marl
         for j in range(len(self.pos)):
             if j == i:
@@ -236,8 +250,8 @@ class SwarmEnv:
                     nb[q] = dvec / np.array([c.domain.Lx, c.domain.Ly, max(self.hmax - self.hmin, 1)])
                 q += 1
             if comm_aware and c.chan.enabled:
-                rho = self.uplink.los_prob_at(self.waypoints(i))
-                link = np.concatenate([[aoi[i], buf[i]], rho])
+                capw = self.uplink.predicted_capacity(self.waypoints(i)) / c.sens.reads_per_step
+                link = np.concatenate([[aoi[i], buf[i]], np.minimum(capw, 3.0)])
             else:
                 link = np.zeros(2 + N_ACT)
             obs.append(np.concatenate([crop, own, nb.ravel(), link]).astype(np.float32))

@@ -72,11 +72,17 @@ class ChannelCfg:
     enabled: bool = True
     bs_xy: tuple = ((500.0, 500.0), (1500.0, 500.0), (1000.0, 1500.0))
     h_bs: float = 25.0
-    # Al-Hourani et al., IEEE WCL 2014, urban environment
-    a: float = 9.61
-    b: float = 0.16
+    # synthetic 2.5D city (ITU-R P.1410 parameters; urban): built-up ratio, buildings/km^2, Rayleigh height scale
+    map_alpha: float = 0.3
+    map_beta: float = 500.0
+    map_gamma: float = 15.0
+    bs_keepout: float = 30.0      # open space (m) around each BS site
+    clearance: float = 5.0        # minimum height above roofs for a waypoint
+    # excess losses of Al-Hourani et al., IEEE WCL 2014 (urban); shadowing spreads (dB)
     eta_los_db: float = 1.0
     eta_nlos_db: float = 20.0
+    shadow_los_db: float = 2.0
+    shadow_nlos_db: float = 6.0
     fc_hz: float = 2.0e9
     P_u_dbm: float = 23.0         # UE maximum transmit power
     noise_dbm: float = -110.0     # thermal noise over B_u with noise figure, plus ground-UE interference rise
