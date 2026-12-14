@@ -28,3 +28,8 @@
 *.ilg
 *.ind
 *.ist
+# Python
+__pycache__/
+*.pyc
+.venv/
+code/results/
