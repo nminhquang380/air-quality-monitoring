@@ -1,70 +1,56 @@
-# `code/` — physics, sensing and inversion groundwork (P2)
+# `code/` — simulation, attribution model and MAPPO for the IoTJ paper
 
-First, self-contained layer of the project: everything the paper's Section III
-needs **before** the learned attribution model and the MARL policy are written.
-Nothing here is tuned; the defaults are placeholders meant to be run, inspected
-and then replaced by fitted values.
-
-```
-aqm/
-  dispersion.py   inversion operator: 3D Gaussian puff, ground + mixing-height reflection (Eq. (4), G_{t,tau})
-  fv3d.py         ground-truth generator: 3D finite-volume ADE (sheared wind, K_z(z), deposition, inflow)
-  sensing.py      measurement model of Eqs. (5)-(6): gain(RH), path averaging, offset drift, heteroscedastic noise
-  calibration.py  fit of the measurement model to co-location data; rotor-wash averaging window
-  inversion.py    convex physics prior, Eq. (19): group sparsity + TV + offsets + smooth background (cvxpy)
-  metrics.py      OSPA, precision/recall, strength error
-  crb.py          Fisher information / CRB with heteroscedastic noise; misspecified CRB (linear case)
-experiments/
-  p2_altitude_mismatch.py  FV truth -> UAV readings -> inversion: 3D vs 2D-plane operator, with/without offsets, inverse-crime bound
-  fit_lowcost.py           fit (a0, a_rh, sigma0, kappa, sigma_b) to co-location CSV (e.g. EPA PurpleAir/FRM data)
-  rotorwash_window.py      choose T_a from paired body/boom series (e.g. EPA rotor-wash data)
-  tracer_validation.py     validate the inversion operator on tracer field data with a known release
-  crb_demo.py              CRB vs flight altitude; variance vs model-mismatch bias (P4 groundwork)
-tests/test_core.py         fast unit tests
-```
-
-## Setup
+## TL;DR
 
 ```bash
 cd code
-python -m venv .venv && source .venv/bin/activate      # optional
-pip install -r requirements.txt
-python -m pytest -q tests                              # ~2 s
+./run_all.sh selftest          # ~2 min: unit tests + every self-test + 1-min end-to-end smoke run
+./run_all.sh quick             # ~10-15 min on 2 cores: whole pipeline at small scale
+VENV=1 ./run_all.sh full       # server: paper-scale pipeline (creates .venv, uses all cores + GPU)
 ```
 
-## What to run first (and what to look at)
+Each mode writes `results/<mode>/run_all.log`, and the pipeline modes write
+`results/<mode>/summary.csv` (one row per acquisition policy). **`quick` is a smoke
+test of the machinery, not a source of paper numbers**: the model trains for a few
+epochs on a few hundred samples and MAPPO for 60 episodes.
 
-| Command | Runtime | Look at |
-|---|---|---|
-| `python experiments/fit_lowcost.py --synthetic` | seconds | fitted parameters vs `_truth` (self-test) |
-| `python experiments/rotorwash_window.py --synthetic` | seconds | R² vs averaging window |
-| `python experiments/tracer_validation.py --demo` | ~10 s | location error and rate ratio under FV-vs-Gaussian mismatch |
-| `python experiments/crb_demo.py` | ~1 s | `results/crb/crb_vs_altitude.png` |
-| `python experiments/p2_altitude_mismatch.py --episodes 5` | ~6 min | `results/p2_alt/results.csv`, `summary.png` |
+Useful options: `SETS="marl.episodes=500 chan.D_bits=1e6" ./run_all.sh quick`,
+`STAGES="marl evaluate" ./run_all.sh full` (re-run only some stages),
+`WORKERS=32`, `OUT=results/exp1`.
 
-`p2_altitude_mismatch.py --debug` prints, per configuration, the true sources and
-the top-ranked candidates, which is the quickest way to see *why* an episode fails
-(unobserved plume, mismatch, or shrinkage).
+## What the pipeline does (Algorithm 1 of the paper)
 
-## Real data (replace the synthetic self-tests)
+| Stage | Module | What | Paper |
+|---|---|---|---|
+| `bank` | `scenario.py`, `fv3d.py` | Ground-truth scenarios with the 3D finite-volume solver (sheared wind, K_z(z), deposition, inflow background); stored once, sampled many times. Parallel over `WORKERS`. | Sec. III-A, V-A |
+| `dataset` | `env.py`, `sensing.py`, `channel.py`, `interp.py`, `prior.py` | Randomized UAV trajectories → low-cost readings (gain/drift/heteroscedastic noise, path averaging) → cellular uplink (Al-Hourani LoS, FIFO buffer, AoI) → Kriging field/variance per frame → physics prior (Eq. 19, Gaussian-puff operator ≠ FV truth). Sharded, parallel. | III-B, III-C, IV-B |
+| `train` | `model.py` | Wind-biased attention attribution net: localization + physics-residual strength heads; focal + MAE + sparsity + TV loss; temperature scaling. | IV-B, IV-C |
+| `marl` | `marl.py` | MAPPO (shared actor, central critic), reward = entropy reduction of calibrated presence; trained twice: comm-aware and comm-agnostic. | IV-D |
+| `evaluate` | `pipeline.py` | Policies {lawnmower, random, greedy, mappo_comm, mappo_nocomm} on test scenarios with the uplink on: OSPA, T_id, precision/recall, strength error, CRB efficiency, physics-prior-only OSPA, delivered ratio, mean altitude. | V |
 
-1. **Low-cost sensor model** — EPA data behind Barkjohn et al., AMT 14:4617 (2021),
-   doi:10.23719/1522388. Export to CSV and run `fit_lowcost.py --csv ... --ref ... --raw ... --rh ... --sensor ... --time ...`.
-   Put the fitted `sigma0`, `kappa`, `sigma_b_per_block` (rescaled to the decision
-   interval) and the gain into `SensorParams`.
-2. **Averaging interval / rotor wash** — EPA data of Aurell & Gullett, Drones 8:73 (2024),
-   doi:10.23719/1530478 → `rotorwash_window.py --xlsx ... --body ... --boom ...`.
-3. **Operator validation on tracer data** — Kincaid (Model Validation Kit, used for
-   mobile STE by Park & Oh, Inf. Fusion 54, 2020), Prairie Grass, FFT-07 or Joint
-   Urban 2003. Convert to the two-CSV format documented in `tracer_validation.py`.
+Configuration: `aqm/config.py` (`quick` and `full` presets; any field overridable with `--set`).
 
-## Known limitations (to fix before the full environment)
+## Other scripts (real-data anchoring, P2)
 
-* `fv3d.py` uses a uniform vertical grid; near-ground concentrations (stations, breathing
-  height) need a stretched grid or a surface-layer sub-grid model.
-* The inversion builds G with Python loops over candidates; fine for ~10^2 candidates,
-  vectorize before scaling up.
-* Stations report every decision step here; hourly averaging (time-averaged rows) is
-  supported by the formulation but not yet wired into the experiment.
-* `PuffOperator` uses Briggs urban sigmas for a plume as a proxy for puff growth; it is
-  the deliberately coarse inversion model, not a reference.
+| Script | Purpose |
+|---|---|
+| `experiments/fit_lowcost.py` | fit the sensor model to co-location CSV (EPA PurpleAir/FRM, doi:10.23719/1522388) |
+| `experiments/rotorwash_window.py` | choose T_a from body/boom series (EPA rotor-wash data, doi:10.23719/1530478) |
+| `experiments/tracer_validation.py` | validate the inversion operator on tracer field data (Kincaid, Prairie Grass, ...) |
+| `experiments/p2_altitude_mismatch.py` | 3D vs 2D operator, offsets on/off, inverse-crime bound |
+| `experiments/crb_demo.py` | CRB vs altitude, variance vs mismatch bias |
+
+All have a `--synthetic`/`--demo` mode, which `run_all.sh selftest` runs.
+
+## Server notes (aiotcentre-02)
+
+* `VENV=1` installs requirements into `code/.venv`; the default PyPI `torch` wheel ships CUDA and works on the 3090s.
+* Runtime is dominated by `dataset` (parallel, ~ cores) and `marl` (sequential rollouts; one GPU is enough).
+  Rough order for `full`: bank minutes, dataset 1-3 h, train < 1 h, marl several hours, evaluate ~1 h.
+* Run inside `tmux`/`screen`; stages can be resumed with `STAGES=...`.
+
+## Known limitations
+
+* Uniform vertical grid in `fv3d.py`: near-ground values (stations, breathing height) are coarse.
+* MARL rollouts are sequential; vectorized environments are the next speed-up.
+* Physics prior `fista` omits the temporal-TV term of Eq. (19); `--set model.prior=cvx` uses the exact program (slower).

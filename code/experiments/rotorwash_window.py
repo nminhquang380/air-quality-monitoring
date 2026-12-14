@@ -31,7 +31,7 @@ def synthetic(n=3600, seed=0):
     rng = np.random.default_rng(seed)
     t = np.arange(n)
     plume = 20 + 15 * np.sin(2 * np.pi * t / 600) ** 2 + np.convolve(rng.gamma(1, 3, n), np.ones(30) / 30, "same")
-    body = plume * (1 + rng.normal(0, 0.25, n))       # rotor-wash mixing noise on the body sensor
+    body = plume * (1 + rng.normal(0, 0.15, n))       # rotor-wash mixing noise on the body sensor
     boom = plume * (1 + rng.normal(0, 0.10, n))
     return body, boom
 

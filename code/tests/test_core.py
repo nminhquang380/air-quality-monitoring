@@ -91,3 +91,53 @@ def test_crb_scales_with_noise_and_mcrb_zero_bias_when_matched():
     A = np.abs(np.random.default_rng(1).normal(size=(20, 3)))
     M, s0, Finv = mcrb_linear(A, A, np.ones(3), np.eye(20))
     assert np.allclose(s0, 1.0) and np.allclose(M, Finv)
+
+
+# ---------------------------------------------------------------- pipeline components
+def test_channel_los_increases_with_elevation_and_buffer_drops_old():
+    from aqm.channel import Uplink
+    from aqm.config import ChannelCfg
+    u = Uplink(ChannelCfg(), 1, np.random.default_rng(0))
+    assert u.p_los(5.0) < u.p_los(30.0) < u.p_los(80.0)
+    for k in range(10):
+        u.enqueue(0, dict(step=k))
+    u.cfg.D_bits = 1e12                           # nothing fits: only window dropping acts
+    u.transmit(np.array([[1000.0, 1000.0, 60.0]]), step=9, window=3)
+    assert all(r["step"] > 6 for r in u.buf[0])
+
+
+def test_fista_prior_matches_cvx_on_small_problem():
+    from aqm.prior import physics_prior
+    rng = np.random.default_rng(3)
+    Nc, W, N = 6, 3, 2
+    A = np.abs(rng.normal(size=(30, Nc * W))) * 1e-5
+    th = np.zeros((Nc, W))
+    th[2] = 3e5
+    otau = np.repeat(np.arange(W), 10)
+    ouav = np.tile(np.r_[0, 1, -1, -1, -1, -1, -1, -1, -1, -1], W)
+    Phi = np.ones((30, 1))
+    y = A @ th.flatten(order="F") + 5.0 + rng.normal(0, 0.1, 30)
+    a = physics_prior("fista", A, y, np.full(30, 0.1), otau, ouav, Phi, Nc, W, N, mu=0.1)
+    b = physics_prior("cvx", A, y, np.full(30, 0.1), otau, ouav, Phi, Nc, W, N, mu=0.1)
+    assert np.argmax(a.mean(1)) == np.argmax(b.mean(1)) == 2
+
+
+def test_model_forward_shapes_and_env_step(tmp_path):
+    import torch
+    from aqm.config import apply_overrides, preset
+    from aqm.env import SwarmEnv
+    from aqm.model import AttributionNet
+    from aqm.scenario import Bank, build_bank
+    cfg = apply_overrides(preset("quick"), [f"out_dir={tmp_path}"])
+    build_bank(cfg, [1, 2], str(tmp_path / "b.npz"), verbose=False)
+    bank = Bank(str(tmp_path / "b.npz"), cfg)
+    env = SwarmEnv(cfg, bank, np.random.default_rng(0)).reset(j=0)
+    for _ in range(3):
+        env.step([int(np.flatnonzero(env.action_mask(i))[0]) for i in range(cfg.sens.N)])
+    f = env.features()
+    net = AttributionNet(cfg, bank.cand)
+    t = lambda a: torch.as_tensor(a)[None]
+    lg, s = net(t(f["C"]), t(f["V"]), t(f["wind"]), t(f["prior"]))
+    assert lg.shape == (1, len(bank.cand)) and s.shape == (1, len(bank.cand), cfg.model.window)
+    o, st = env.observations(np.zeros(len(bank.cand)))
+    assert o.shape == (cfg.sens.N, SwarmEnv.obs_dim(cfg)) and st.shape == (SwarmEnv.state_dim(cfg),)
