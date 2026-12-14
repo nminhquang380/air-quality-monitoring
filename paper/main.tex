@@ -1,0 +1,551 @@
+\documentclass[journal]{IEEEtran}
+% =========================================================================
+% Cooperative UAV-Swarm Sensing for Urban Air Quality
+% First draft for IEEE Internet of Things Journal
+% NOTES FOR AUTHORS:
+%  - All [TBD] markers denote results/numbers pending simulation.
+%  - All [TODO] markers denote decisions or verifications needed.
+%  - Section IV is deliberately compact (portfolio hygiene w.r.t. [6]/TWC).
+%  - No CKM / radio-map / LLM-orchestration vocabulary anywhere (reserved
+%    for the Agentic WireComm paper).
+% =========================================================================
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{cite}
+\usepackage{booktabs}
+\usepackage{bm}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{hyperref}
+\usepackage{array}
+
+\newcommand{\x}{\mathbf{x}}
+\newcommand{\uvec}{\mathbf{u}}
+\newcommand{\y}{\mathbf{y}}
+\newcommand{\svec}{\mathbf{s}}
+\newcommand{\G}{\mathbf{G}}
+
+\begin{document}
+
+\title{Air Quality Monitoring with Cooperative UAV Swarms via Adaptive Sensing:\\ Rapid Identification and Impact Attribution}
+
+% [TODO: confirm author list and order for this journal paper]
+\author{Nguyen~Duc~Minh~Quang,~\IEEEmembership{Graduate Student Member,~IEEE,}
+        Hoai-Nam~Vu, \\
+        Pham Vu Minh Tu,
+        and Chang~Liu,~\IEEEmembership{Member,~IEEE}
+\thanks{N. D. M. Quang and C. Liu are with the Department of Electronics and Telecommunications, La Trobe University, Melbourne, VIC 3086, Australia.}
+}
+
+\maketitle
+
+% =========================================================================
+\begin{abstract}
+Urban air pollution management is limited not only by where pollution is measured, but by a question existing infrastructure cannot answer, namely which emission sources are responsible and how much each contributes over time. Fixed stations, satellite remote sensing, and single-UAV surveys provide, at best, coverage-limited concentration maps without source attribution. This paper formulates and addresses source attribution problem for urban air quality monitoring using a cooperative UAV swarm, in which, from sparse measurements, the swarm must identify active pollution sources and attribute their impact on the pollutant field over a short mission. Since this is ill-posed from a single snapshot, we restore identifiability by exploiting three physical signatures, namely temporal persistence, wind-aligned transport, and source sparsity, encoded in a wind-conditioned attention network that learns the source-receptor coupling and jointly recovers source locations and evolving strengths. The resulting attribution uncertainty then serves as the acquisition signal, whereby a multi-agent reinforcement learning policy directs the swarm toward the measurements that most reduce this uncertainty, extending single-agent source seeking, which targets localization alone, to a cooperative, impact-aware setting. We further develop a physics-based simulation framework, driven by real meteorological, emission-inventory, and monitoring-station data, together with an evaluation protocol that avoids the inverse crime by generating ground truth and performing inversion with mismatched models. Simulation results demonstrate [TBD: headline identification and impact-attribution results].
+\end{abstract}
+
+\begin{IEEEkeywords}
+Air quality monitoring, UAV swarm, source attribution, Internet of Things, source-term estimation, multi-agent reinforcement learning, attention networks, adaptive sensing, inverse problems.
+\end{IEEEkeywords}
+
+% =========================================================================
+\section{Introduction}
+\IEEEPARstart{A}{ir} pollution represents a major global environmental health risk, being responsible for an estimated 6.7 million premature deaths annually~\cite{who2024}. This burden is heavily concentrated in rapidly urbanizing areas where construction, traffic, and industrial activities produce fine particulate matter (PM$_{2.5}$) far exceeding standard guideline values~\cite{liu2020federated}. Effective environmental intervention requires understanding more than simple spatial concentration peaks. Specifically, it necessitates identifying which sources drive the local exposure and determining how much each source contributes over time, enabling regulatory enforcement to target specific emitters rather than issuing general district-wide warnings. This process defines the core challenge of source attribution, which modern monitoring infrastructure is largely unable to address. Fixed reference stations are typically too sparse to resolve the fine-scale spatial gradients that reveal source locations~\cite{chowdhury2019satellite}. Satellite retrievals remain spatially and temporally coarse while being susceptible to cloud cover constraints~\cite{chowdhury2019satellite}. Finally, single-UAV surveys, although spatially dense, must compromise between geographic coverage and revisit rates while observing only one location at a time~\cite{pochwala2020lowcost}. Consequently, none of these individual modalities provides time-resolved source attribution.
+
+A cooperative swarm of cellular-connected UAVs equipped with low-cost PM$_{2.5}$ sensors provides a distinct capability. Multiple autonomous agents can sample disjoint spatial regions simultaneously \cite{cortes2004coverage} and move adaptively, directing sensing resources toward measurements that most effectively refine the spatiotemporal estimate of pollution origin. From an Internet-of-Things (IoT) perspective, such a swarm functions as a mobile, reconfigurable sensor network in which the spatial sampling geometry itself serves as an actionable control decision variable \cite{paley2020mobile}. The primary objective of this work is to establish the optimal control policy for such a swarm and determine the precise inferred outputs it should yield.
+
+We formally define the task of source attribution for urban air quality monitoring with a cooperative UAV swarm as a source-receptor inverse problem. The input to the system consists of a continuous stream of sparse, noisy, and position-tagged concentration measurements collected by the swarm, along with the local meteorological wind field. From these inputs, a standard atmospheric interpolation yields an initial coarse spatial estimate of the pollutant field. The required output is two-fold: rapid source identification, i.e., determining the total number and precise locations of active emission sources; and time-resolved impact attribution, i.e., quantifying each identified source's individual contribution to the pollutant field across the mission timeline, such as identifying which construction site dominates localized exposure during operational hours. Rapid convergence is a primary design criterion, as the operational advantage of a mobile swarm over static infrastructure lies in achieving confident attribution from minimal measurements during a brief mission window \cite{wiedemann2019bayesian,tran2025active}.
+
+This problem formulation lies at the intersection of distinct research domains, none of which adequately resolves the joint challenge. Atmospheric source-term estimation (STE) establishes a rigorous inverse-problem framework by jointly estimating source locations, release strengths, and temporal emission profiles via a source--receptor relationship~\cite{turbelin2018ste,septier2020bayesian}. However, STE is predominantly applied to isolated accidental releases observed by static sensor networks using computationally intensive model-based optimization. Cooperative source seeking in swarm robotics couples adaptive agent motion directly to source localization~\cite{wiedemann2019bayesian,ghassemi2020bayesswarm,tran2025active}. Although this represents the closest prior art to our domain, it remains focused purely on localization, i.e., terminating upon finding a source location, relies largely on non-learning techniques, and is typically studied for simple single-plume emergency scenarios without considering time-resolved impact attribution. Finally, learning-based STE offers accelerated inference via deep neural networks~\cite{ye2024slognet,streetcanyon2022dnn}, but it is applied almost exclusively to static sensor configurations and snapshot data, remaining completely decoupled from adaptive measurement acquisition. The urban air quality problem addressed in this work, which is inherently learning-based, cooperative, multi-source, and impact-aware, bridges these existing gaps.
+
+This paper addresses these limitations within a unified and reproducible evaluation framework. The main contributions of this work are summarized as follows.
+\begin{enumerate}
+\item Unlike previous work restricted to fixed-sensor estimation or single-plume localization, we formulate the joint problem of rapid source identification and time-resolved impact attribution for urban air quality monitoring using a cooperative UAV swarm, thereby establishing a novel operational bridge between mobile adaptive sensing and atmospheric source-term estimation.
+\item We then develop a learning-based spatiotemporal attribution framework capable of recovering source locations, total source counts, and time-resolved impacts from an interpolated measurement field. The physical identifiability of this approach is established through three key physical signatures, namely, temporal persistence, wind-aligned transport, and source sparsity, which are modeled via a wind-conditioned attention network that learns the source--receptor coupling using standard atmospheric interpolation inputs.
+\item Furthermore, we formulate an attribution-driven cooperative acquisition scheme that directs swarm motion using multi-agent reinforcement learning. The underlying reward function is explicitly designed to reduce attribution uncertainty rather than generic spatial coverage or field-reconstruction error, thereby extending traditional single-robot source seeking to a cooperative, impact-aware framework.
+\item Lastly, we construct a physics-based simulation framework driven by real-world meteorological data, emission inventories, and monitoring-station records that serves as an evaluation environment and public benchmark. This setup incorporates an inverse-crime-robust protocol featuring mismatched generation and inversion models, parameter randomization, and real-data anchoring to ensure that reported accuracy reflects true physical inference.
+\end{enumerate}
+
+The remainder of this paper is organized as follows. Section~II reviews relevant literature and highlights the specific positioning of this work. Section~III presents the system model and formalizes the source attribution problem along with its evaluation metrics. Section~IV describes the attribution-driven cooperative sensing methodology. Section~V presents the simulation setup, benchmark protocol, and experimental results. Section~VI provides concluding remarks and outlines future research directions enabled by the open benchmark.
+
+% =========================================================================
+\section{Related Work}
+\label{sec:related}
+Source attribution for urban air quality using a mobile robotic swarm builds upon three research domains that have largely evolved independently, i.e., atmospheric source-term estimation, cooperative source seeking in robotics, and learning-based source estimation. We review each domain below and explain our specific departures. A discussion on adaptive mobile air quality sensing, which provides operational context without offering source attribution, is presented last.
+
+\subsection{Atmospheric Source-Term Estimation}
+Source-term estimation aims to reconstruct the physical parameters of an emission source, including its spatial location, release rate, and temporal emission profile, from observational concentration measurements. This is typically achieved through a linear source--receptor formulation wherein a sensitivity matrix, calculated by executing a atmospheric dispersion model in adjoint or backward mode, maps candidate emission sources to discrete sensor observations~\cite{turbelin2018ste}. Standard solution strategies fall into optimization-based methods that minimize a regularized data-misfit objective function, such as Tikhonov regularization~\cite{turbelin2018ste}, or Bayesian methods that estimate posterior probability distributions over source parameters with associated credible intervals~\cite{septier2020bayesian}. Although these formulations are mathematically rigorous and field-validated, they are designed almost exclusively for a single accidental release monitored by static sensor networks. Furthermore, they rely on computationally intensive model-based inversions that are poorly suited for real-time operational deployment~\cite{septier2020bayesian}. In this paper, we adopt the underlying problem structure and evaluation metrics of STE, but depart from conventional approaches in three distinct ways, namely, by addressing multiple persistent urban sources rather than a single isolated release, utilizing a mobile adaptively-sampling UAV swarm rather than a fixed network, and applying learned amortized inference instead of per-instance optimization. We retain the classical linear source--receptor formulation and receptor-based apportionment techniques~\cite{paatero1994pmf} as baseline comparisons.
+
+\subsection{Cooperative Source Seeking in Robotics}
+The literature most closely related to our operational setting couples adaptive robot navigation directly with source parameter inference. Multi-robot platforms localize gas, chemical, or radiological sources by guiding mobile agents toward maximally informative measurement points. Common methodologies include Bayesian exploration strategies leveraging partial-differential-equation dispersion models with message passing~\cite{wiedemann2019bayesian}, decentralized informative path planning balancing exploration and exploitation~\cite{ghassemi2020bayesswarm}, and swarm optimization techniques based on particle-swarm optimization or sequential Monte Carlo data fusion~\cite{tran2025active}. This body of literature supports our core premise that swarm trajectory planning and source parameter inference represent an inherently coupled problem. However, our formulation differs from existing robotic source seeking in three critical respects. First, traditional methods are strictly localization-centric, focusing on identifying spatial coordinates and terminating upon reaching the source, whereas our framework explicitly calculates each source's time-resolved impact on the broader environment. Second, existing work focuses primarily on single or few distinct plumes under emergency scenarios rather than the complex, diurnally varying multi-source environments typical of urban districts. Third, existing inference mechanisms are predominantly model-based, relying on Bayesian filters or particle methods, rather than learned frameworks that amortize inference across diverse operational scenarios. A common observation in robotic source seeking is that trajectory optimization tends to concentrate measurements in the immediate vicinity of a source, thereby degrading overall field estimation accuracy in surrounding areas~\cite{tran2025active}. This phenomenon directly motivates our decision to drive acquisition via attribution uncertainty while treating field interpolation strictly as an intermediate step toward source attribution.
+
+\subsection{Learning-Based Source Estimation}
+An increasing number of studies replace traditional per-instance mathematical inversion with learned neural network models. Deep learning architectures have been demonstrated to estimate leak locations and emission rates from multi-sensor time series using recurrent autoencoders~\cite{streetcanyon2022dnn}, localize sources within complex street canyons by combining neural networks with computational fluid dynamics training data~\cite{streetcanyon2022dnn}, unroll classical optimization algorithms for source localization over network graphs~\cite{ye2024slognet}, and solve inverse advection--diffusion boundary problems using physics-informed neural networks~\cite{pinn2025inverse}. These methodologies confirm that source estimation can be amortized to execute in near-real-time. However, these networks are designed for fixed sensor placements and static observational snapshots, consider only a single or small fixed number of sources, and operate independently from the sensing process itself, treating sensor layouts as static inputs. Our attribution framework adopts the computational efficiency of learning-based approaches but is specifically structured around mobile, adaptively collected inputs, leverages the temporal progression of a short UAV mission as its primary identifiability signal, and produces time-resolved per-source impact metrics rather than static spatial parameter estimates.
+
+\subsection{Adaptive Mobile Air Quality Sensing}
+Mobile and participatory sensing techniques are increasingly applied to spatial air quality mapping. Adaptive sampling strategies optimize measurement timing and location to maximize spatial mapping efficiency, using rule mining and reinforcement learning within participatory sensing frameworks~\cite{zeng2017asair}. Additionally, UAV-swarm mobile crowdsensing architectures utilize deep reinforcement learning and graph attention networks to optimize energy-efficient data collection~\cite{sagmcs2022}. Recent UAV-based air quality investigations further evaluate localized pollution hotspots and assess their persistence across multiple flight missions~\cite{uavaqi2026}. While these systems validate the practical feasibility and observational efficiency of adaptive mobile acquisition, their scope remains limited to spatial coverage and field mapping. None of these mobile platforms provide automated source attribution, which forms the central contribution of this work.
+
+% =========================================================================
+\section{System Model and Problem Formulation}
+\label{sec:system}
+This section presents the pollutant field model and the swarm sensing
+model, and formalizes the source attribution problem addressed in this
+work. Table~\ref{tab:notation} summarizes the main notation.
+
+\begin{table}[t]
+\caption{Summary of Main Notation}
+\label{tab:notation}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{|>{\centering\arraybackslash}p{1.9cm}|p{5.4cm}|}
+\hline
+\textbf{Symbol} & \textbf{Description} \\
+\hline
+$\Omega$, $L_\Omega$ & Domain, characteristic extent \\
+\hline
+$c(\mathbf{x},t)$ & Pollutant concentration \\
+\hline
+$\mathbf{u}(\mathbf{x},t)$, $\mathbf{D}$, $\lambda$ & Wind velocity, eddy diffusivity, removal rate \\
+\hline
+$K$, $s_k(t)$, $\mathbf{x}_k$ & Source count, emission rate, location of source $k$ \\
+\hline
+$\phi_k(\mathbf{x})$, $g(\mathbf{x},t\,|\,\mathbf{x}',\tau)$ & Source footprint, Green's function of the transport operator \\
+\hline
+$I_k(\mathbf{x},t)$, $c_{\mathrm{bg}}(\mathbf{x},t)$ & Impact of source $k$, boundary inflow \\
+\hline
+$N_g$, $\Delta_\tau$ & Number of grid cells, sampling interval \\
+\hline
+$\mathcal{C}$, $N_c$ & Candidate set, its size \\
+\hline
+$\mathbf{s}_\tau$, $\mathbf{G}_{t,\tau}$ & Emission vector, sensitivity matrix at $(t,\tau)$ \\
+\hline
+$N$, $\mathbf{p}_i(t)$, $\iota(\cdot)$ & Swarm size, UAV position, position-to-cell map \\
+\hline
+$y_i(t)$, $b_i(t)$ & Mobile measurement, sensor bias of UAV $i$ \\
+\hline
+$n_i(t)$, $\sigma_n^2$ & Sensor noise, its variance \\
+\hline
+$M$, $\sigma_{\mathrm{st}}^2$ & Number of fixed stations, station noise variance \\
+\hline
+$\mathbf{H}_t$, $\mathbf{y}_t$, $\bm{\Sigma}_t$ & Sampling operator, stacked measurement, its covariance \\
+\hline
+$\mathcal{Y}_{1:t}$ & Accumulated measurement history \\
+\hline
+$\bar{\mathbf{c}}_t$, $\bar{\mathbf{v}}_t$ & Interpolated field, its prediction variance \\
+\hline
+$\mathcal{W}_t$, $L_w$ & Persistence window, its length (frames) \\
+\hline
+$s_{\mathrm{th}}$, $\mathcal{S}_t$, $K_t$ & Activity threshold, true active set, its size \\
+\hline
+$\bm{\Theta}_t$, $\mathrm{supp}_{\mathrm{row}}(\bm{\Theta}_t)$ & Emission matrix, its row support \\
+\hline
+$\hat{\mathbf{c}}_\tau(\bm{\Theta}_t)$ & Predicted field from the source-receptor model \\
+\hline
+$\mu$, $\nu$ & $\mathcal{P}_1$ sparsity, temporal-smoothness weights \\
+\hline
+$d_{\mathrm{OSPA}}$, $T_{\mathrm{id}}$, $\epsilon$ & OSPA distance, time-to-identification, its tolerance \\
+\hline
+$\mathcal{R}$, $J_k(t)$ & Region of interest, regional impact of source $k$ \\
+\hline
+$q_{k,t}$, $H(\cdot)$ & Posterior source-activity probability, binary entropy \\
+\hline
+$d_{\min}$ & Minimum inter-agent separation \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Pollutant Field Model}
+\label{sec:field}
+We consider an urban district represented by a two-dimensional domain $\Omega\subset\mathbb{R}^2$ of characteristic extent $L_\Omega$, observed at a fixed low-altitude sensing band over a mission horizon $[0,T]$. Restricting the field to a horizontal plane at the operating altitude is a standard simplification for district-scale monitoring \cite{hamer2019episode}. The pollutant of interest is PM$_{2.5}$, whose concentration at location $\mathbf{x}\in\Omega$ and time $t$ is denoted $c(\mathbf{x},t)$ and measured in $\mu\mathrm{g}/\mathrm{m}^3$. 
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.95\linewidth]{figure_1.png}
+    \caption{Schematic of the pollutant field model. Each source injects pollutant that is advected downwind and spread by turbulent diffusion while being removed by deposition and dilution; the observed field is their superposition together with background inflow through the domain boundary.}
+    \label{fig:pollutant-field}
+\end{figure}
+
+The concentration evolves according to a mass balance, whereby the pollutant present at any location changes only through transport by the wind, mixing by turbulence, removal from the atmosphere, and injection by emission sources, as illustrated in Fig.~\ref{fig:pollutant-field}. Expressed in differential form, this balance yields the advection-diffusion equation with a linear loss term \cite{hamer2019episode,turbelin2018ste},
+\begin{equation}
+\frac{\partial c}{\partial t}
+= -\nabla\!\cdot\!\big(\mathbf{u}(\mathbf{x},t)\,c\big)
++ \nabla\!\cdot\!\big(\mathbf{D}\nabla c\big)
+- \lambda c
++ \sum_{k=1}^{K} s_k(t)\,\phi_k(\mathbf{x}),
+\label{eq:transport}
+\end{equation}
+where $\nabla$ and $\nabla\cdot$ denote the spatial gradient and divergence operators. 
+The term $\partial c/\partial t$ is the rate at which the concentration changes at a fixed location. The term $\nabla\cdot(\mathbf{u}c)$ describes advection, in which the horizontal wind velocity $\mathbf{u}(\mathbf{x},t)$ transports the pollutant, so that the flux $\mathbf{u}c$ and its divergence give the net rate at which pollution is carried away from a location. Advection is the dominant horizontal transport mechanism at this scale and, since it carries each source's emissions downwind, it is also the physical basis for attribution. On the right-hand side, $\nabla\cdot(\mathbf{D}\nabla c)$ describes turbulent mixing, which follows a gradient law whereby pollution moves from higher to lower concentration at a rate set by the eddy-diffusivity tensor $\mathbf{D}$, measured in $\mathrm{m}^2/\mathrm{s}$. This term causes plumes to broaden as they travel. The term $\lambda c$ describes removal by deposition and dilution at a rate $\lambda>0$, which is proportional to the concentration present and therefore prevents unbounded accumulation. The final term describes emission from $K$ sources, where source $k$ is centred at an unknown location $\mathbf{x}_k$, has a normalized spatial footprint $\phi_k(\mathbf{x})$, and emits at a time-varying rate $s_k(t)\ge 0$. Taken together, Eq.~\eqref{eq:transport} states that the concentration at a location rises when emission and inward mixing exceed what the wind removes and what is deposited. Static obstacles such as buildings enter this model through the boundary conditions of Eq.~\eqref{eq:transport} and through the spatially varying wind field $\mathbf{u}(\mathbf{x},t)$, which channels
+transport around them.
+
+Because Eq.~\eqref{eq:transport} is linear in the concentration and the sources enter additively, the field obeys superposition. Let $g(\mathbf{x},t\,|\,\mathbf{x}',\tau)$ denote the Green's function of the transport operator, namely the concentration observed at $(\mathbf{x},t)$ due to a unit impulse emitted at $\mathbf{x}'$ at time $\tau$ \cite{stockie2011mathematics}. It describes how a released puff drifts along the wind and spreads by turbulent mixing before reaching $\mathbf{x}$, and it therefore vanishes for $t<\tau$ and concentrates downwind of $\mathbf{x}'$. Accumulating the contributions of all past releases from source $k$ gives its contribution to the field, which we term its impact,
+\begin{equation}
+I_k(\mathbf{x},t) = \int_{0}^{t} g(\mathbf{x},t\,|\,\mathbf{x}_k,\tau)\, s_k(\tau)\, d\tau .
+\label{eq:impact-def}
+\end{equation}
+For a temporally stationary wind field, Eq.~\eqref{eq:impact-def} reduces to a convolution of the emission rate with the impulse response, so that $g$ plays the role of a channel impulse response relating each source to every observation point.
+
+By superposition, the observed field is the sum of these impacts together with a background term,
+\begin{equation}
+c(\mathbf{x},t) = \sum_{k=1}^{K} I_k(\mathbf{x},t) + c_{\mathrm{bg}}(\mathbf{x},t),
+\label{eq:superpos}
+\end{equation}
+where $c_{\mathrm{bg}}$ is the contribution of pollution transported into the district through its boundary. This background originates outside the domain and is therefore not attributable to any of the $K$ sources, which makes it a confounder in the attribution problem.
+
+Eq.~\eqref{eq:superpos} provides the analytical structure on which attribution rests, whereby the individual impacts must be recovered from measurements of their sum. We discretize $\Omega$ onto $N_g$ grid cells, sample time at a uniform interval $\Delta_\tau$, and restrict the sources to a candidate set $\mathcal{C}=\{\mathbf{x}_k\}_{k=1}^{N_c}$ of plausible emitter cells obtained from land-use information. Since Eq.~\eqref{eq:impact-def} accumulates all past releases, the discrete counterpart of Eq.~\eqref{eq:superpos} retains this memory,
+\begin{equation}
+\mathbf{c}_t = \sum_{\tau \leq t}\mathbf{G}_{t,\tau}\,\mathbf{s}_\tau + \mathbf{c}_{\mathrm{bg},t},
+\label{eq:srm}
+\end{equation}
+in which $\mathbf{c}_t\in\mathbb{R}^{N_g}$ collects the gridded concentrations, $\mathbf{s}_\tau\in\mathbb{R}^{N_c}_{\ge0}$ collects the emission rates of the candidates at time $\tau$, and the $k$-th column of the sensitivity matrix $\mathbf{G}_{t,\tau}\in\mathbb{R}^{N_g\times N_c}$ is the discretized response at time $t$ to a unit release from candidate $k$ at time $\tau$, so that $\mathbf{G}_{t,\tau}=\mathbf{0}$ for $\tau>t$. The double index expresses that an emission influences the field over the interval during which the plume traverses the domain, and the dependence of $\mathbf{G}_{t,\tau}$ on the time-varying wind precludes the convolutional simplification available under stationary conditions. Eq.~\eqref{eq:srm} places attribution in the standard form of a linear inverse problem, in which the sensitivity matrices are computed from the transport model and the sparse emission sequence $\{\mathbf{s}_\tau\}$ is to be recovered, with the support of $\mathbf{s}_\tau$, namely the index set of its nonzero entries, indicating which candidates are active sources and its entries giving their emission strengths.
+
+\subsection{UAV-Swarm Sensing Model}
+\label{sec:sensing}
+A swarm of $N$ cellular-connected UAVs, each carrying a low-cost PM$_{2.5}$ sensor and operating within the sensing band, samples the field along its trajectory. Let $\mathbf{p}_i(t)\in\Omega$ denote the position of UAV $i$ and $\iota(\cdot)$ the map from a position to the index of the grid cell containing it, the grid being chosen no finer than the effective spatial footprint of a sensor reading. The measurement of UAV $i$ is
+\begin{equation}
+y_i(t) = \big[\mathbf{c}_t\big]_{\iota(\mathbf{p}_i(t))} + b_i(t) + n_i(t), \qquad n_i(t)\sim\mathcal{N}(0,\sigma_n^2),
+\label{eq:sensing}
+\end{equation}
+where $b_i(t)$ is a slowly drifting per-sensor bias and $n_i(t)$ is measurement noise, both consistent with the documented error characteristics of low-cost particulate sensors \cite{maag2018survey}. This sensor imprecision is the reason dense mobile sampling and robust inference are required in place of a small number of exact readings. A set of $M$ fixed reference stations at known positions provides sparse but high-accuracy anchor measurements with noise variance $\sigma_{\mathrm{st}}^2\ll\sigma_n^2$ and negligible bias.
+
+Collecting the mobile and station readings available at time $t$ and denoting by $\mathbf{H}_t$ the sampling operator that selects the observed cells, namely the mobile mask induced by the swarm positions together with the fixed stations, the observation model is
+\begin{equation}
+\mathbf{y}_t = \mathbf{H}_t\,\mathbf{c}_t + \mathbf{b}_t + \mathbf{n}_t,
+\qquad \mathbf{n}_t\sim\mathcal{N}\big(\mathbf{0},\bm{\Sigma}_t\big),
+\label{eq:obs}
+\end{equation}
+where $\bm{\Sigma}_t=\mathrm{diag}(\sigma_n^2\mathbf{1}_N,\,\sigma_{\mathrm{st}}^2\mathbf{1}_M)$ retains the disparity between the two sensing modalities and $\mathbf{b}_t$ collects the sensor biases, which vanish on the station entries. We write $\mathcal{Y}_{1:t}=\{\mathbf{y}_\tau\}_{\tau\le t}$ for the accumulated measurement history. The operator $\mathbf{H}_t$ is a design variable, since the swarm trajectory determines which rows of the sensitivity matrices are observed, and therefore how well the sources can be resolved.
+
+The measurements are sparse and scattered, whereas the attribution network operates on a spatial field of fixed size. Following standard practice in atmospheric monitoring \cite{mapping2025geostat}, a coarse dense estimate is obtained by a fixed interpolation operator,
+\begin{equation}
+\big(\bar{\mathbf{c}}_t,\,\bar{\mathbf{v}}_t\big) = \mathrm{Interp}\big(\mathcal{Y}_{1:t}\big),
+\label{eq:interp}
+\end{equation}
+realized here by ordinary Kriging, which returns both the interpolated field $\bar{\mathbf{c}}_t$ and its per-cell prediction variance $\bar{\mathbf{v}}_t$. The pair serves as the network input, the variance channel carrying the spatially varying reliability that the interpolated field alone would conceal. Interpolation is used only to place the observations on a regular lattice for the encoder, and the inverse problem itself is posed on the measurements, so that the spatially correlated and observation-density-dependent errors introduced by Eq.~\eqref{eq:interp} do not enter the data-misfit term.
+
+\subsection{Problem Formulation}
+\label{sec:problem}
+We aim to determine which emission sources are active within the district and how much each contributes to the observed pollution during a short sensing mission, using only the measurements gathered by the swarm and the known wind field. Both answers are carried by the emission sequence of Eq.~\eqref{eq:srm}, whose support indicates the active sources and whose entries give their strengths, so the task is to recover this sequence over the persistence window $\mathcal{W}_t=\{t-L_w,\dots,t\}$ of $L_w+1$ frames.
+
+Attribution treats only the emission rates within the current window, $\{\mathbf{s}_\tau\}_{\tau\in\mathcal{W}_t}$, as unknowns to be recovered. Emissions released earlier are not part of this unknown set, yet Eq.~\eqref{eq:srm} shows they still contribute to $\mathbf{c}_\tau$ through $\mathbf{G}_{\tau,\tau'}$ for $\tau'<t-L_w$. Separating this leftover contribution from the true boundary inflow $\mathbf{c}_{\mathrm{bg},\tau}$ and grouping the two together, the field at any $\tau\in\mathcal{W}_t$ is
+\begin{equation}
+\begin{aligned}
+&\mathbf{c}_\tau = \!\!\sum_{\tau'\in\mathcal{W}_t,\,\tau'\le\tau}\!\! \mathbf{G}_{\tau,\tau'}\,\mathbf{s}_{\tau'} \;+\; \tilde{\mathbf{c}}_{\mathrm{bg},\tau},\\
+&\tilde{\mathbf{c}}_{\mathrm{bg},\tau} = \!\!\sum_{\tau'<t-L_w}\!\! \mathbf{G}_{\tau,\tau'}\,\mathbf{s}_{\tau'} + \mathbf{c}_{\mathrm{bg},\tau},
+\end{aligned}
+\label{eq:effbg}
+\end{equation}
+where $\tilde{\mathbf{c}}_{\mathrm{bg},\tau}$ is termed the effective background. Its first term is small whenever the window covers at least the time a plume needs to cross the domain, since emissions older than that have mostly already left $\Omega$; this gives the sizing rule $L_w\,\Delta_\tau\gtrsim L_\Omega/\lVert\bar{\mathbf{u}}\rVert$, with $\bar{\mathbf{u}}$ the mean wind speed~\cite{stockie2011mathematics}. Unlike the sparse, localized sources the model seeks to recover, both terms of $\tilde{\mathbf{c}}_{\mathrm{bg},\tau}$ vary smoothly over the domain, since they represent aged, well-mixed pollutant rather than a fresh, concentrated release. This smoothness lets $\tilde{\mathbf{c}}_{\mathrm{bg}}$ be estimated directly from the fixed reference stations with a simple smooth spatial fit, which is subtracted from the measurements before inversion.
+
+A source is active if it emits persistently rather than momentarily, which we express through the windowed-mean emission and the resulting active set
+\begin{equation}
+\mathcal{S}_t = \Big\{\, \mathbf{x}_k\in\mathcal{C} \;:\; \tfrac{1}{L_w+1}\!\!\sum_{\tau\in\mathcal{W}_t}\! s_k(\tau) \;\ge\; s_{\mathrm{th}} \,\Big\},
+\qquad K_t=|\mathcal{S}_t|,
+\label{eq:active}
+\end{equation}
+where $s_{\mathrm{th}}$ is a strength threshold and $K_t$ the unknown number of sources. Collecting the emission vectors over the window into the matrix $\bm{\Theta}_t=[\,\mathbf{s}_{t-L_w},\dots,\mathbf{s}_t\,]\in\mathbb{R}_{\ge0}^{N_c\times(L_w+1)}$, each row corresponds to one candidate, so the row support $\mathrm{supp}_{\mathrm{row}}(\bm{\Theta}_t)=\{k : \bm{\Theta}_{t,k,:}\neq\mathbf{0}\}$ identifies the active sources and the entries on those rows give the time-resolved strengths. We write $\lVert\bm{\Theta}_t\rVert_{\mathrm{row}}$ for the number of nonzero rows and, following Eq.~\eqref{eq:effbg},
+\begin{equation}
+\hat{\mathbf{c}}_\tau(\bm{\Theta}_t)=\!\!\sum_{\tau'\in\mathcal{W}_t,\,\tau'\le\tau}\!\! \mathbf{G}_{\tau,\tau'}\,\mathbf{s}_{\tau'} + \tilde{\mathbf{c}}_{\mathrm{bg},\tau}
+\label{eq:pred}
+\end{equation}
+for the field predicted by the source-receptor model, which is block lower-triangular in the window and therefore respects causality.
+
+The attribution problem seeks the emission matrix that explains the observations with as few sources as possible,
+\begin{equation}
+\begin{aligned}
+\mathcal{P}_1:\quad
+\min_{\bm{\Theta}_t\,\succeq\,\mathbf{0}} \quad &\sum_{\tau\in\mathcal{W}_t} \big\lVert \mathbf{y}_\tau - \mathbf{H}_\tau\hat{\mathbf{c}}_\tau(\bm{\Theta}_t) \big\rVert_{\bm{\Sigma}_\tau^{-1}}^2 \;+\; \mu \big\lVert \bm{\Theta}_t \big\rVert_{\mathrm{row}}\\
+&\;+\; \nu \!\sum_{\tau\in\mathcal{W}_t}\! \big\lVert \mathbf{s}_\tau - \mathbf{s}_{\tau-1} \big\rVert_1 ,
+\end{aligned}
+\label{eq:p1}
+\end{equation}
+where $\lVert\mathbf{e}\rVert^2_{\bm{\Sigma}^{-1}}=\mathbf{e}^\top\bm{\Sigma}^{-1}\mathbf{e}$. The first term measures how well the candidate sources reproduce the readings actually collected, weighted so that the accurate station anchors carry more influence than the noisier mobile samples. The second penalizes the number of active candidates with weight $\mu>0$, which reflects both the sparsity of urban emitters and their persistence, since a candidate is charged once for being active anywhere in the window rather than at each instant, so that transients and advected background are not mistaken for sources. The third term penalizes abrupt temporal variation with weight $\nu>0$, since physical emission profiles evolve smoothly. Non-negativity holds because emission rates cannot be negative.
+
+The solution yields the two quantities of interest. Its nonzero rows give the estimated active set $\hat{\mathcal{S}}_t$ and count $\hat{K}_t$, which are assessed by the optimal sub-pattern assignment (OSPA) distance $d_{\mathrm{OSPA}}(\hat{\mathcal{S}}_t,\mathcal{S}_t)$ jointly penalizing localization and cardinality error \cite{schuhmacher2008ospa}, together with the counting error and the detection precision and recall. Since the value of a mobile swarm lies in reaching a confident estimate from few measurements, we further adopt the time-to-identification $T_{\mathrm{id}}=\min\{t : d_{\mathrm{OSPA}}(\hat{\mathcal{S}}_t,\mathcal{S}_t)\le\epsilon\}$ as a design criterion, where $\epsilon$ is a prescribed tolerance. The row entries give the strength profiles, which determine through Eq.~\eqref{eq:impact-def} the contribution of each source to a region of interest $\mathcal{R}\subseteq\Omega$ such as a residential neighbourhood,
+\begin{equation}
+J_k(t) = \int_{\mathcal{R}} I_k(\mathbf{x},t)\, d\mathbf{x},
+\label{eq:impact}
+\end{equation}
+which states how much of the exposure in $\mathcal{R}$ is caused by source $k$ at time $t$. These are assessed by the relative error on the recovered strengths, the normalized error on $J_k$ over the mission, and the dominance ranking accuracy, namely whether the estimated dominant source matches the true one over time.
+
+The quality of any solution to Eq.~\eqref{eq:p1} depends on the measurements available, whose informativeness is governed by where the swarm flies. Let $q_{k,t}=\Pr(\mathbf{x}_k\in\mathcal{S}_t \,|\, \mathcal{Y}_{1:t})$ be the posterior probability that candidate $k$ is active and let $H(q)=-q\log q-(1-q)\log(1-q)$ denote the binary entropy, which vanishes when a candidate is confidently accepted or rejected. The swarm therefore flies so as to leave as little ambiguity as possible about the source set at the end of the mission,
+\begin{equation}
+\begin{aligned}
+\mathcal{P}_2:\quad
+\min_{\{\mathbf{p}_i(t)\}_{i=1}^{N}} \quad & \mathbb{E}\Big[ \textstyle\sum_{k=1}^{N_c} H\big(q_{k,T}\big) \Big] \\
+\text{s.t.} \quad & \big\lVert \mathbf{p}_i(t)-\mathbf{p}_j(t) \big\rVert \ge d_{\min}, \quad i\neq j, \;\; \forall t,
+\end{aligned}
+\label{eq:acq}
+\end{equation}
+where $d_{\min}$ is the minimum separation between agents. We retain collision avoidance as the only operational constraint, since it is required for the swarm to be physically realizable, and defer endurance and airspace restrictions, which would couple the acquisition problem to platform and regulatory models beyond the scope of this work. Eq.~\eqref{eq:acq} couples sensing to inference, whereby the swarm moves to resolve the sources rather than to cover the district uniformly.
+
+Solving Eqs.~\eqref{eq:p1} and \eqref{eq:acq} directly is impractical. Counting nonzero rows makes Eq.~\eqref{eq:p1} combinatorial, and from a single frame several source configurations explain the same observations equally well. The matrices $\mathbf{G}_{\tau,\tau'}$ are built from an idealized transport model and misrepresent unsteady wind and obstacle-induced channeling, while the measurements themselves are sparse relative to the number of candidates. The posterior probabilities in Eq.~\eqref{eq:acq} are unavailable in closed form, and estimating them by repeated forward simulation would exceed the budget of a mission lasting tens of minutes. A practical framework must therefore infer over the field sequence rather than a single frame, condition on the wind field to exploit the directionality of transport, favour sparse and temporally coherent solutions, and deliver both estimates and their uncertainty fast enough to steer the swarm online. The method developed next meets these requirements with a learned estimator that recovers the support and the strengths in two stages, replacing the combinatorial search in Eq.~\eqref{eq:p1}, and whose predictive uncertainty serves as a tractable surrogate for the entropy in Eq.~\eqref{eq:acq}.
+
+% =========================================================================
+\section{Uncertainty-Driven Attribution and Cooperative Acquisition}
+\label{sec:method}
+This section develops the framework, which consists of two components. We first present the learning-based attribution model that solves the attribution problem $\mathcal{P}_1$, then define the attribution uncertainty derived from its predictions, and finally the cooperative policy that solves the acquisition problem $\mathcal{P}_2$ by directing the swarm to reduce that uncertainty. Attribution is presented first, since it produces the uncertainty signal on which acquisition operates.
+
+\subsection{Overview and Architecture}
+\label{sec:overview}
+
+\begin{figure*}
+    \centering
+    \includegraphics[width=0.85\linewidth]{figure_2.png}
+    \caption{Overview of the attribution-driven cooperative sensing framework. Left side is the attribution model, where a shared wind-conditioned encoder feeds a localization head, which recovers the active source set and its uncertainty, and a strength head, which corrects a physics-based estimate to recover source strengths and impacts. While right is cooperative acquisition, where each UAV observes the uncertainty field locally and executes a decentralized policy trained to reduce it, yielding new waypoints that restart the cycle on the left.}
+    \label{fig:overview}
+\end{figure*}
+The framework operates as a repeating acquisition and inference cycle over the mission horizon. At each step the swarm acquires measurements, a fixed interpolation forms the input field and variance of Eq.~\eqref{eq:interp}, the attribution model estimates the active sources and their impacts, and the resulting uncertainty over the source support directs the swarm toward the measurements that most improve the estimate at the next step. Fig.~\ref{fig:overview} illustrates the two components of this cycle: the attribution model (left), detailed in Sections~\ref{sec:attribution} and~\ref{sec:uncertainty}, and the cooperative acquisition policy it drives (right), detailed in Section~\ref{sec:acquisition}.
+
+Recovering the emission matrix $\bm{\Theta}_t$ in a single step would require searching jointly over which rows are nonzero, namely the row support $\mathrm{supp}_{\mathrm{row}}(\bm{\Theta}_t)$, and what values its entries take, which is the combinatorial difficulty identified in Section~\ref{sec:problem}. We therefore resolve $\mathrm{supp}_{\mathrm{row}}(\bm{\Theta}_t)$ first and estimate the entries on that support afterwards, following the locate-then-quantify strategy of classical source-term estimation \cite{turbelin2018ste,septier2020bayesian}. The attribution model is accordingly organized as a shared spatiotemporal backbone feeding two task-specific heads, rather than as two independent networks, as shown in Fig.~\ref{fig:overview}. A single wind-conditioned encoder learns a representation of the interpolated field sequence, from which a localization head recovers the row support and a strength head recovers the entries of the identified rows, so that both stages are informed by common features during training. A linear source-receptor operator derived from the transport model is retained as a physics prior, and the network predicts corrections to its solution rather than the estimate directly, which anchors the learned model to known physics and stabilizes training. An algorithm-unrolling realization of the same operator is a more elaborate alternative that we do not pursue here.
+
+\subsection{Learning-Based Source Attribution}
+\label{sec:attribution}
+The attribution model takes as input the interpolated field and its variance over the persistence window, denoted $\bar{\mathbf{C}}_t = [\bar{\mathbf{c}}_{t-L_w},\dots,\bar{\mathbf{c}}_t]$ and $\bar{\mathbf{V}}_t = [\bar{\mathbf{v}}_{t-L_w},\dots,\bar{\mathbf{v}}_t]$, together with the wind field and the candidate set $\mathcal{C}$. Each frame is partitioned into $P$ non-overlapping patches, and patch $p$ at frame $t'$ is embedded as a token
+\begin{equation}
+\label{eq:token}
+\mathbf{z}_p^{(t')} = \mathbf{W}_e\, \mathrm{vec}\big(\bar{\mathbf{c}}_{t'}^{\,p},\,\bar{\mathbf{v}}_{t'}^{\,p}\big) + \mathbf{e}_p^{\mathrm{sp}} + \mathbf{e}_{t'}^{\mathrm{tp}},
+\end{equation}
+where $\mathbf{W}_e$ is a learnable projection, $(\bar{\mathbf{c}}_{t'}^{\,p},\bar{\mathbf{v}}_{t'}^{\,p})$ the patch content across the two channels, and $\mathbf{e}_p^{\mathrm{sp}}$ and $\mathbf{e}_{t'}^{\mathrm{tp}}$ the spatial and temporal positional encodings. Supplying the variance channel allows the encoder to discount patches whose interpolated values rest on few nearby observations, which is precisely the information the acquisition policy is about to change.
+
+Attention over these tokens is conditioned on the wind so that the learned couplings respect the direction and timescale of transport. Let $\bar{\mathbf{u}}_t$ denote the wind averaged over the domain and the window, and $\mathbf{d}_{pq}=\mathbf{x}_p-\mathbf{x}_q$ the displacement between the centres of patches $p$ and $q$. For a query token at patch $p$ and a key token at patch $q$, the attention logit is
+\begin{equation}
+\label{eq:attn}
+\alpha_{pq} = \frac{(\mathbf{W}_Q\mathbf{z}_p)^{\!\top}(\mathbf{W}_K\mathbf{z}_q)}{\sqrt{d}} + \beta_{pq},
+\end{equation}
+with the wind-conditioned bias
+\begin{equation}
+\label{eq:windbias}
+\beta_{pq} = \gamma_1\,\frac{\bar{\mathbf{u}}_t^{\top}\mathbf{d}_{pq}}{\lVert\bar{\mathbf{u}}_t\rVert_\star\,\lVert\mathbf{d}_{pq}\rVert}
+\;-\; \gamma_2\,\frac{\lVert\mathbf{d}_{pq}\rVert}{\lVert\bar{\mathbf{u}}_t\rVert_\star\,\Delta_\tau},
+\qquad \beta_{pp}=0,
+\end{equation}
+where $\gamma_1,\gamma_2\ge0$ are learnable and $\lVert\bar{\mathbf{u}}_t\rVert_\star=\max(\lVert\bar{\mathbf{u}}_t\rVert,u_{\min})$ floors the wind speed so that the bias remains bounded under calm conditions, in which it correctly degenerates toward isotropy. The first term of Eq.~\eqref{eq:windbias} is maximized when the displacement from patch $q$ to patch $p$ is aligned with the wind, so a receptor patch preferentially attends to patches lying upwind of it, namely those from which pollution would be transported to it. The second term penalizes the advective transit time between the two patches expressed in frames, which distinguishes a near and a distant upwind patch that the directional term alone would treat identically. The resulting attention matrix is a learned analogue of the source-receptor sensitivity in Eq.~\eqref{eq:srm}, estimated from data rather than from a steady-plume assumption.
+
+Stacking $L$ layers of multi-head attention of the form Eq.~\eqref{eq:attn} with feed-forward blocks yields contextualized patch tokens. Since attribution is defined on candidate cells rather than on patches, a candidate query token is formed for each $\mathbf{x}_k\in\mathcal{C}$ from its position and land-use descriptors, and a cross-attention layer maps these queries against the patch tokens,
+\begin{equation}
+\label{eq:cand}
+\mathbf{h}_k = \mathrm{CrossAttn}\Big(\mathbf{W}_c\,\bm{\psi}_k + \mathbf{e}^{\mathrm{sp}}(\mathbf{x}_k),\ \big\{\mathbf{z}_p^{(t')}\big\}\Big),
+\end{equation}
+where $\bm{\psi}_k$ collects the land-use descriptors of candidate $k$ and the bias of Eq.~\eqref{eq:windbias} is applied to the cross-attention logits with $\mathbf{d}$ measured from the candidate to the patch centre. This yields a per-candidate representation $\mathbf{h}_k$ at the resolution of $\mathcal{C}$, which need not coincide with the patch grid.
+
+The localization head maps each representation to a source-presence probability,
+\begin{equation}
+\label{eq:loc}
+\hat{m}_k = \sigma\!\big(\mathbf{w}_{\mathrm{loc}}^{\top}\mathbf{h}_k\big),
+\qquad
+\hat{\mathcal{S}}_t = \big\{\,\mathbf{x}_k\in\mathcal{C} : \hat{m}_k \ge \eta\,\big\},
+\end{equation}
+where $\sigma(\cdot)$ is the logistic function and $\eta$ a detection threshold. A single presence map is produced for the whole window rather than one map per frame, which is the row-support structure of $\bm{\Theta}_t$, and it yields the estimated active set $\hat{\mathcal{S}}_t$ and count $\hat{K}_t = \lvert\hat{\mathcal{S}}_t\rvert$.
+
+The strength head recovers the entries of the identified rows through a physics-residual formulation. A convex relaxation of the attribution problem provides a physics-based estimate,
+\begin{equation}
+\label{eq:plume}
+\begin{aligned}
+\tilde{\bm{\Theta}}_t = \arg\min_{\bm{\Theta}\succeq\mathbf{0}}\;
+&\sum_{\tau\in\mathcal{W}_t} \big\lVert \mathbf{y}_\tau - \mathbf{H}_\tau\hat{\mathbf{c}}_\tau(\bm{\Theta}) \big\rVert_{\bm{\Sigma}_\tau^{-1}}^2
++ \mu_r \lVert\bm{\Theta}\rVert_{2,1}\\
+&+ \nu_r\!\sum_{\tau\in\mathcal{W}_t}\!\big\lVert \mathbf{s}_\tau-\mathbf{s}_{\tau-1}\big\rVert_1,
+\end{aligned}
+\end{equation}
+in which the mixed norm $\lVert\cdot\rVert_{2,1}$, namely the sum of the row norms, is the standard convex surrogate for the row count appearing in Eq.~\eqref{eq:p1}, and $\mu_r,\nu_r>0$ weight the two regularizers. Both penalties of $\mathcal{P}_1$ are retained, since the temporal-difference term is already convex and requires no relaxation. Writing $\tilde{\mathbf{s}}_k=[\tilde{\bm{\Theta}}_t]_{k,:}^{\top}\in\mathbb{R}^{L_w+1}$ for the physics-based profile of candidate $k$, the head predicts a correction to the whole profile,
+\begin{equation}
+\label{eq:strength}
+\hat{\mathbf{s}}_k = \mathrm{softplus}\big(\tilde{\mathbf{s}}_k + \mathbf{W}_{\mathrm{str}}\mathbf{h}_k\big)\in\mathbb{R}_{\ge0}^{L_w+1},
+\qquad k\in\hat{\mathcal{S}}_t,
+\end{equation}
+with $\mathbf{W}_{\mathrm{str}}\in\mathbb{R}^{(L_w+1)\times d}$. Predicting a vector rather than a scalar is what makes the learned component time-resolved, since a scalar correction would shift the physics-based profile without reshaping it and would leave all temporal structure to the linear operator. The softplus enforces the non-negativity of $\mathcal{P}_1$ smoothly. The correction accounts for the effects that the linear operator omits, namely unsteady wind, obstacle-induced channeling, and the mismatch between the assumed and actual dispersion parameters.
+
+The regional impact of each source follows from the discretized form of Eq.~\eqref{eq:impact}, accumulated over the strength estimates produced by successive windows,
+\begin{equation}
+\label{eq:impact-hat}
+\hat{J}_k(t) = \sum_{\mathbf{x}\in\mathcal{R}}\;\sum_{\tau\le t} g(\mathbf{x},t\,|\,\mathbf{x}_k,\tau)\,\hat{s}_k(\tau).
+\end{equation}
+Eq.~\eqref{eq:impact-hat} propagates the recovered strengths through the model Green's function, which is the same idealized operator whose deficiencies Eq.~\eqref{eq:strength} corrects. The strength correction does not correct $g$ itself, so the reported impact carries the residual error of the forward model in addition to the error on the strengths. We therefore evaluate $\hat{J}_k$ against ground truth generated by the mismatched forward model of Section~\ref{sec:results}, so that the reported impact error reflects both contributions rather than the strength error alone.
+
+The model is trained with a composite objective whose regularizers mirror the priors of Eq.~\eqref{eq:p1},
+\begin{equation}
+\label{eq:loss}
+\mathcal{L} = \mathcal{L}_{\mathrm{loc}} + \alpha_1\mathcal{L}_{\mathrm{str}} + \alpha_2\lVert\hat{\mathbf{m}}\rVert_1
++ \alpha_3 \!\sum_{k=1}^{N_c}\! \hat{m}_k \!\!\sum_{\tau\in\mathcal{W}_t}\!\! \big\lvert \hat{s}_k(\tau)-\hat{s}_k(\tau-1) \big\rvert,
+\end{equation}
+where $\mathcal{L}_{\mathrm{loc}}$ is a focal loss between the predicted and ground-truth presence maps, $\mathcal{L}_{\mathrm{str}}$ a mean absolute error on the recovered strengths over the true active support, the third term promotes a sparse support, the fourth penalizes abrupt variation in the recovered profiles in accordance with the temporal-smoothness prior, and $\alpha_1,\alpha_2,\alpha_3$ are weighting coefficients. The smoothness term is weighted by the predicted presence over all candidates rather than restricted to the thresholded set $\hat{\mathcal{S}}_t$, so that it remains differentiable in the network parameters and its influence grows with the confidence that a candidate is active.
+
+\subsection{Attribution Uncertainty Quantification}
+\label{sec:uncertainty}
+Acquisition requires a spatial measure of how uncertain the current attribution is, so that the swarm can be directed toward the cells whose resolution would most improve the estimate. What matters for this purpose is the part of the uncertainty that further measurements can remove. A candidate whose activity is genuinely ambiguous given any achievable observation, for instance because it lies persistently downwind of a stronger emitter, is not worth revisiting, whereas one that is uncertain only because it has been poorly observed is. We therefore separate the two using the predictive distribution of the localization head under Monte Carlo dropout. With $B$ stochastic forward passes producing presence maps $\hat{m}_k^{(b)}$ and mean presence $\bar{m}_k = \tfrac{1}{B}\sum_{b}\hat{m}_k^{(b)}$, the per-cell uncertainty is the mutual information between the presence label and the model parameters,
+\begin{equation}
+\label{eq:cell-unc}
+u_t(\mathbf{x}_k) = H\big(\bar{m}_k\big) - \frac{1}{B}\sum_{b=1}^{B} H\big(\hat{m}_k^{(b)}\big),
+\end{equation}
+namely the total predictive entropy less its expected value under the sampled models. The subtracted term is the irreducible component, so Eq.~\eqref{eq:cell-unc} retains only the reducible one and vanishes both where the model is confident and where it is uniformly uncertain across draws. The averaged presence $\bar{m}_k$ serves as a tractable estimate of the posterior probability $q_{k,t}$ appearing in Eq.~\eqref{eq:acq}, so that Eq.~\eqref{eq:cell-unc} lower-bounds the corresponding binary entropy without requiring repeated forward simulation. The total attribution uncertainty aggregates the cell uncertainties over the candidate set,
+\begin{equation}
+\label{eq:total-unc}
+\mathcal{U}_t = \sum_{\mathbf{x}_k\in\mathcal{C}} u_t(\mathbf{x}_k),
+\end{equation}
+and the field $u_t(\cdot)$ provides the spatial signal that the acquisition policy consumes. Uncertainty is highest at candidates the model can neither confirm nor reject but could resolve with better observations, which are typically the under-observed cells near suspected sources, so Eq.~\eqref{eq:total-unc} steers sensing toward the regions that most constrain the source support.
+
+\subsection{Cooperative Adaptive Acquisition}
+\label{sec:acquisition}
+The acquisition problem $\mathcal{P}_2$ in Eq.~\eqref{eq:acq} requires each UAV to choose its next waypoint from local information, since forwarding every observation to a central planner and awaiting a joint decision is incompatible with the mission timescale. We therefore cast it as a decentralized partially observable Markov decision process (Dec-POMDP) \cite{oliehoek2016concise}, described by the tuple $\langle \mathcal{N}, \mathcal{Z}, \{\mathcal{A}_i\}, \mathcal{T}, r, \{\mathcal{O}_i\}, \gamma \rangle$, where $\mathcal{N}=\{1,\dots,N\}$ is the set of agents, $\mathcal{Z}$ the global state space, and $\gamma\in(0,1]$ a discount factor.
+
+The global state collects the swarm configuration together with the current attribution uncertainty,
+\begin{equation}
+\label{eq:state}
+\bm{\zeta}_t = \Big( \big\{\mathbf{p}_i^t\big\}_{i=1}^{N},\; u_t(\cdot) \Big).
+\end{equation}
+Including the uncertainty field of Eq.~\eqref{eq:cell-unc} renders the process approximately Markovian, since $u_t(\cdot)$ summarizes the component of the measurement history $\mathcal{Y}_{1:t}$ that is relevant to $\mathcal{P}_2$, so the agents need not retain the raw measurements to act. The summary is not exactly sufficient, because the true state also comprises the pollutant field, the wind, and the source parameters, none of which is recoverable from $u_t(\cdot)$ alone. We adopt it as a deliberate approximation that keeps the state dimension independent of the mission length.
+
+The action $a_i^t\in\mathcal{A}_i(t)$ selects the next waypoint from a discrete candidate set. Let $\delta_{\max}$ denote the maximum displacement of a platform over one decision interval. Waypoints closer than $d_{\min}+\delta_{\max}$ to the current position of any peer are removed prior to selection,
+\begin{equation}
+\label{eq:mask}
+\mathcal{A}_i(t)=\Big\{\, a : \big\lVert \mathbf{x}_a - \mathbf{p}_j^t \big\rVert \ge d_{\min}+\delta_{\max}, \;\; \forall j\in\mathcal{N}_i^t\setminus\{i\} \,\Big\},
+\end{equation}
+where the inflation by $\delta_{\max}$ accounts for the peer moving concurrently, so the separation constraint of Eq.~\eqref{eq:acq} is satisfied by construction despite the agents selecting simultaneously and without coordination. This requires that any peer capable of violating the constraint be visible, which holds provided the communication radius satisfies $d_{\mathrm{comm}}\ge d_{\min}+2\delta_{\max}$. The transition kernel $\mathcal{T}$ combines the deterministic kinematics of the platforms with the stochastic evolution of the pollutant field, the sensor noise of Eq.~\eqref{eq:sensing}, and the subsequent update of $u_t(\cdot)$ by the attribution model. The observation of UAV $i$ is
+\begin{equation}
+\label{eq:obsi}
+o_i^t = \Big( \mathbf{p}_i^t,\; u_t\big(\mathcal{B}(\mathbf{p}_i^t)\big),\; \big\{\mathbf{p}_j^t\big\}_{j\in\mathcal{N}_i^t} \Big),
+\end{equation}
+comprising its own position, the uncertainty field restricted to a local neighbourhood $\mathcal{B}(\mathbf{p}_i^t)$ around it, and the positions of the agents $\mathcal{N}_i^t$ within communication range. The agents are therefore partially observing, since no agent has access to the full uncertainty field or to the positions of distant agents.
+
+All agents share a common reward equal to the reduction of attribution uncertainty over the step,
+\begin{equation}
+\label{eq:reward}
+r_t = \mathcal{U}_{t-1} - \mathcal{U}_t .
+\end{equation}
+A shared reward is appropriate because the objective of Eq.~\eqref{eq:acq} is defined over the swarm as a whole rather than per agent. For the undiscounted finite-horizon setting with $\gamma=1$, Eq.~\eqref{eq:reward} telescopes over the mission to $\mathcal{U}_0-\mathcal{U}_T$, so maximizing the cumulative reward is exactly equivalent to minimizing the terminal attribution uncertainty of Eq.~\eqref{eq:acq}. The policy objective is thereby tied to the attribution goal rather than to a generic coverage criterion, and no auxiliary shaping term is introduced that would break this equivalence.
+
+The joint policy $\bm{\pi}=\{\pi_i\}_{i=1}^{N}$ is then obtained by maximizing the expected return,
+\begin{equation}
+\label{eq:rl-obj}
+\max_{\bm{\pi}}\; \mathbb{E}_{\bm{\pi}}\!\left[ \sum_{t=1}^{T} \gamma^{\,t-1} r_t \right],
+\end{equation}
+which we solve with multi-agent proximal policy optimization under centralized training with decentralized execution \cite{yu2022mappo}, following the machinery of our prior work on swarm trajectory planning \cite{quang2026gtmarl}. During training a centralized critic estimates the value of the global state $\bm{\zeta}_t$ in Eq.~\eqref{eq:state}, which mitigates the non-stationarity that each agent would otherwise face as its peers update their policies concurrently. At deployment each agent executes its actor on the local observation $o_i^t$ of Eq.~\eqref{eq:obsi} alone, so that no central entity is required in the control loop. The actors share parameters across agents, since the platforms are homogeneous and interchangeable, which reduces the number of trainable parameters and allows the learned policy to be applied to swarms of different size without retraining.
+
+\subsection{Training Procedure and Computational Complexity}
+\label{sec:training}
+
+\begin{algorithm}[t]
+\caption{Attribution-Driven Cooperative Sensing}
+\label{alg:framework}
+\begin{algorithmic}[1]
+\REQUIRE dispersion environment $\mathcal{E}$, candidate set $\mathcal{C}$, window $L_w$, dropout passes $B$
+\ENSURE attribution model $\bm{\theta}$, cooperative policy $\bm{\pi}$
+\STATE \textit{Stage 1: Attribution model training}
+\FOR{each training iteration}
+  \STATE sample episode $(\mathbf{u},\{\mathbf{x}_k,s_k\})\sim\mathcal{E}$;\ generate $\mathbf{c}_{1:T}$ via \eqref{eq:transport}
+  \STATE randomize $\mathbf{H}$;\ form $\mathbf{y}_t$ via \eqref{eq:obs};\ interpolate $(\bar{\mathbf{C}}_t,\bar{\mathbf{V}}_t)$ via \eqref{eq:interp}
+  \STATE estimate and subtract $\tilde{\mathbf{c}}_{\mathrm{bg}}$;\ solve $\tilde{\bm{\Theta}}_t$ via \eqref{eq:plume}
+  \STATE predict $\hat{\mathbf{m}},\{\hat{\mathbf{s}}_k\}$ via \eqref{eq:loc},\,\eqref{eq:strength};\ update $\bm{\theta}\leftarrow\bm{\theta}-\nabla_{\bm{\theta}}\mathcal{L}$ via \eqref{eq:loss}
+\ENDFOR
+\STATE \textit{Stage 2: Cooperative policy training} \ (freeze $\bm{\theta}$)
+\FOR{each episode}
+  \STATE reset $\mathcal{E}$ and swarm positions $\{\mathbf{p}_i\}$
+  \FOR{$t=1$ to $T$}
+    \STATE form mask $\mathcal{A}_i(t)$ via \eqref{eq:mask};\ select $\mathbf{p}_i^{t}\!\leftarrow\!\bm{\pi}(o_i^t)$;\ acquire $\mathbf{y}_t$
+    \STATE interpolate via \eqref{eq:interp};\ compute $u_t(\cdot),\,\mathcal{U}_t$ via \eqref{eq:cell-unc},\,\eqref{eq:total-unc} \COMMENT{$B$ passes}
+    \STATE compute reward $r_t$ via \eqref{eq:reward};\ store transition
+  \ENDFOR
+  \STATE update $\bm{\pi}$ and centralized critic \COMMENT{MAPPO}
+\ENDFOR
+\STATE \textit{Deployment: Online operation}
+\FOR{$t=1$ to $T$}
+  \STATE select $\mathbf{p}_i^{t}\!\leftarrow\!\bm{\pi}(o_i^t)\ \forall i$ over $\mathcal{A}_i(t)$;\ acquire $\mathbf{y}_t$;\ interpolate via \eqref{eq:interp}
+  \STATE estimate $\hat{\mathcal{S}}_t,\{\hat{\mathbf{s}}_k,\hat{J}_k\}\leftarrow\bm{\theta}$;\ update $u_t(\cdot)$
+\ENDFOR
+\RETURN $\hat{\mathcal{S}}_T,\ \{\hat{\mathbf{s}}_k,\hat{J}_k\}$
+\end{algorithmic}
+\end{algorithm}
+
+The two components are trained in sequence to avoid the instability of jointly adapting an estimator and the sampling process that feeds it. In the first stage the attribution model is trained on episodes generated with randomized sampling patterns, so that it is exposed to a wide range of measurement geometries and does not overfit to any single trajectory distribution. In the second stage the attribution model is fixed, and the cooperative policy is trained against the uncertainty signal of Eq.~\eqref{eq:total-unc} produced by the frozen model. At deployment the two operate as a repeating cycle, whereby the policy directs acquisition, the attribution model updates its estimate as measurements arrive, and its uncertainty guides the next acquisition step. Algorithm~\ref{alg:framework} summarizes the complete procedure across the two training stages and deployment.
+
+Sequential training leaves a distribution shift, since the trained policy induces sampling geometries that are structured rather than random, and the attribution model is never adapted to them. We quantify this shift in Section~\ref{sec:results} by reporting attribution accuracy under policy-induced and randomized geometries on identical scenarios. Joint refinement of the two components would remove the shift at the cost of a considerably harder optimization and is left as an extension.
+
+The complexity of the framework is characterized by the cost of its individual operations. Let $N_{\mathrm{tok}}=P(L_w+1)$ denote the number of spatiotemporal tokens produced from $P$ patches per frame over the persistence window, $d$ the embedding dimension, and $L$ the number of attention layers. A single forward pass of the attribution model is dominated by self-attention and costs $\mathcal{O}(L N_{\mathrm{tok}}^2 d + L N_{\mathrm{tok}} d^2)$, with the cross-attention of Eq.~\eqref{eq:cand} adding $\mathcal{O}(N_c N_{\mathrm{tok}} d)$, so the token count, set by the patch size and the window length $L_w$, is the principal complexity lever. The interpolation of Eq.~\eqref{eq:interp} by ordinary Kriging costs $\mathcal{O}(N_o^3 + N_o N_g)$ for $N_o$ measurements in the window and $N_g$ grid cells. The physics-prior inversion of Eq.~\eqref{eq:plume} operates on the block lower-triangular operator over the window, so each solver iteration applies $\mathcal{O}(L_w^2)$ sensitivity blocks of size $\bar{N}_o\times N_c$ for $\bar{N}_o$ measurements per frame, giving $\mathcal{O}(I L_w^2 \bar{N}_o N_c)$ over $I$ iterations. The memory-carrying structure therefore costs a factor $L_w$ relative to the memoryless approximation, which is the price of respecting Eq.~\eqref{eq:srm}. Uncertainty quantification repeats the attribution forward pass $B$ times, scaling that cost by a factor of $B$.
+
+Training cost differs markedly between the two stages. The first stage scales linearly in the number of iterations, each incurring one forward and one backward pass of the attribution model. The second stage is more demanding, since every environment step evaluates the frozen attribution model $B$ times to form the uncertainty signal, so with $N_{\mathrm{ep}}$ episodes of horizon $T$ the attribution evaluations dominate at $\mathcal{O}(N_{\mathrm{ep}} T B)$ forward passes, while the policy and critic updates add only lightweight multilayer-perceptron cost.
+
+The deployment cost reflects the intended division of computation between the edge and the platform. The expensive operations, namely interpolation, the physics-prior inversion, attribution, and uncertainty quantification, are executed once per step at the ground edge node rather than on board, at a per-step cost of $\mathcal{O}(N_o^3 + IL_w^2\bar{N}_o N_c + B L N_{\mathrm{tok}}^2 d)$ dominated by the repeated attention. Each UAV evaluates only its decentralized policy network on a local observation, at a cost independent of the swarm size, which is what renders real-time operation feasible as the number of agents grows. The framework therefore concentrates heavy computation where resources are abundant, while the latency-critical control decisions remain lightweight and distributed.
+
+% =========================================================================
+\section{Experimental Results}
+\label{sec:results}
+This section evaluates the framework on a physics-based simulation benchmark. We first describe the simulation environment and the inverse-crime-robust protocol, then the baselines and metrics, and finally the identification, attribution, and acquisition results.
+
+\subsection{Simulation Environment and Protocol}
+\label{sec:sim}
+We instantiate the domain $\Omega$ on [TBD: city / district name], a $[\text{TBD: } L_\Omega \times L_\Omega]$ urban area discretized into $N_g = [\text{TBD}]$ grid cells at $[\text{TBD}]$ resolution, observed over a mission horizon of $T = [\text{TBD}]$ steps at a sampling interval $\Delta_\tau = [\text{TBD}]$. Meteorological forcing is drawn from [TBD: ERA5 / local station] wind fields, the candidate set $\mathcal{C}$ from [TBD: land-use / emission-inventory source], and reference-station placements from [TBD: OpenAQ / local network] records, so that the scenario geometry reflects a real urban district rather than a synthetic layout. To ensure that reported accuracy reflects genuine physical inference rather than the recovery of a self-consistent model, ground-truth fields are generated with [TBD: high-fidelity generator], while the source-receptor operator $\mathbf{G}_{t,\tau}$ used for inversion is built from the coarser transport model of Section~\ref{sec:field}. This mismatch, together with parameter randomization over [TBD: ranges of $\mathbf{D}$, $\lambda$, wind variability, source count $K$, and strengths], avoids the inverse crime \cite{kaipio2005}. Each episode places $K \in [\text{TBD range}]$ persistent sources with diurnally varying strength profiles at emitter-plausible cells, against a nonzero effective background $\tilde{\mathbf{c}}_{\mathrm{bg}}$ as defined in Section~\ref{sec:problem}. The attribution model uses $L = [\text{TBD}]$ attention layers, embedding dimension $d = [\text{TBD}]$, patch count $P = [\text{TBD}]$, window length $L_w = [\text{TBD}]$, and $B = [\text{TBD}]$ dropout passes; the cooperative policy is trained with MAPPO over $N_{\mathrm{ep}} = [\text{TBD}]$ episodes with a swarm of $N = [\text{TBD}]$ UAVs and minimum separation $d_{\min} = [\text{TBD}]$. Full hyperparameters are listed in Table~\ref{tab:hyperparams}.
+
+\subsection{Baselines and Metrics}
+\label{sec:baselines}
+We compare the attribution model against representative source-term estimation methods, namely Tikhonov-regularized inversion \cite{turbelin2018ste}, Bayesian inverse dispersion \cite{septier2020bayesian}, and receptor-based positive matrix factorization \cite{paatero1994pmf}. The cooperative policy is compared against non-adaptive and non-cooperative acquisition strategies, namely a lawnmower coverage sweep, a random-walk swarm, a greedy Kriging-variance-driven policy, and a single UAV with equal total flight time. Identification is assessed by the OSPA distance $d_{\mathrm{OSPA}}$, the cardinality error, detection precision and recall, and the time-to-identification $T_{\mathrm{id}}$, while attribution is assessed by the relative strength error, the normalized error on the regional impact $J_k$, and the dominance-ranking accuracy. All metrics are reported as means over [TBD] test episodes with [TBD: std / 95\% CI].
+
+\subsection{Identification and Attribution Accuracy}
+\label{sec:res-attribution}
+\begin{figure}[t]
+\centering
+% \includegraphics{fig_ospa_vs_time}
+\caption{OSPA distance versus mission time for the proposed attribution model and the source-term estimation baselines. [TBD: interpretation of the headline gap.]}
+\label{fig:ospa}
+\end{figure}
+\begin{table}[t]
+\caption{Identification and Attribution Metrics at Mission End}
+\label{tab:main-results}
+\centering
+% columns: Method | OSPA | Count err | Prec | Rec | Strength err | J_k err | Dom. acc
+% rows: Tikhonov / Bayesian / PMF / Ours
+\end{table}
+Fig.~\ref{fig:ospa} reports the evolution of identification accuracy over the mission, and Table~\ref{tab:main-results} the final-step identification and attribution metrics across all methods. [TBD: 2--3 sentences reading off the results, stating where the proposed method wins, by how much, and the one place it is competitive rather than dominant.]
+\begin{figure}[t]
+\centering
+% \includegraphics{fig_impact_profiles}
+\caption{True and estimated regional impact $J_k(t)$ for a representative three-source scenario, showing recovery of the time-resolved dominant-source ordering.}
+\label{fig:impact}
+\end{figure}
+The recovery of time-resolved impact is illustrated in Fig.~\ref{fig:impact}, which contrasts the true and estimated $J_k(t)$ for a representative three-source scenario. [TBD: 1--2 sentences on whether the dominant-source ordering is tracked correctly over the mission.]
+
+\subsection{Cooperative Acquisition}
+\label{sec:res-acquisition}
+\begin{figure}[t]
+\centering
+% \includegraphics{fig_trajectories}
+\caption{Attribution uncertainty field $u_t(\cdot)$ and swarm trajectories at three mission times, showing the policy concentrating sensing on the cells that most constrain the source support.}
+\label{fig:trajectories}
+\end{figure}
+Fig.~\ref{fig:trajectories} overlays the attribution uncertainty field and the swarm trajectories at three mission times, showing how the policy concentrates sensing on the cells that most constrain the source support. [TBD: comparison of the proposed policy against the coverage, random-walk, Kriging-variance, and single-UAV baselines on $T_{\mathrm{id}}$ and terminal uncertainty $\mathcal{U}_T$, stating the reduction in time-to-identification.]
+\begin{figure}[t]
+\centering
+% \includegraphics{fig_scalability}
+\caption{Time-to-identification versus swarm size $N$, demonstrating that the parameter-shared policy transfers across swarm sizes without retraining.}
+\label{fig:scalability}
+\end{figure}
+Fig.~\ref{fig:scalability} reports the time-to-identification as the swarm size $N$ varies, with the policy applied across sizes without retraining. [TBD: 1--2 sentences on how $T_{\mathrm{id}}$ scales with $N$ and whether the parameter-shared policy transfers cleanly.]
+
+\subsection{Ablation Study}
+\label{sec:ablation}
+We isolate the contribution of each design choice by removing one component at a time, namely the wind-conditioned attention bias of Eq.~\eqref{eq:windbias}, the physics prior of Eq.~\eqref{eq:plume} replaced by a direct estimate, the epistemic acquisition signal of Eq.~\eqref{eq:cell-unc} replaced by total predictive entropy, and the temporal window reduced to a single frame. Table~\ref{tab:ablation} reports the effect of each on identification and attribution accuracy.
+\begin{table}[t]
+\caption{Ablation of Framework Components}
+\label{tab:ablation}
+\centering
+% columns: Variant | OSPA | T_id | Strength err
+% rows: full / no wind bias / no physics prior / total-entropy / single-frame
+\end{table}
+[TBD: 1--2 sentences per ablation confirming each component's contribution, in particular the epistemic-versus-total-entropy comparison that supports the design choice in Section~\ref{sec:uncertainty}.]
+
+\subsection{Distribution Shift Under Policy-Induced Geometries}
+\label{sec:res-shift}
+As noted in Section~\ref{sec:training}, the attribution model is trained on randomized sampling geometries but deployed on the structured geometries the trained policy induces. We quantify this shift by reporting attribution accuracy on identical scenarios under both geometries. [TBD: report OSPA and strength error under random versus policy-induced sampling, and state whether the gap is negligible or motivates the joint-training refinement noted as future work.]
+
+% =========================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+This paper formulated source attribution for urban air quality monitoring with a cooperative UAV swarm as a source-receptor inverse problem, developing a learning-based attribution model in which a shared wind-conditioned encoder feeds a localization head and a physics-residual strength head, and driving a cooperative multi-agent reinforcement learning policy by the attribution uncertainty this model produces, so that sensing and inference form a single coupled problem rather than separable stages. Evaluated on a physics-based, real-data-anchored benchmark under an inverse-crime-robust protocol, [TBD: one-sentence headline result over the source-term estimation and coverage-driven baselines]. The framework remains bounded by the residual error of an idealized transport operator, a distribution shift between randomized training and policy-induced deployment geometries, and simulation-only evaluation, which motivate joint training of the two components, learned transport operators in place of the fixed prior, and the path toward in-flight deployment. To support this progression, the benchmark is released as a community artifact on which each component defines an open, measurable problem.
+
+
+% =========================================================================
+\bibliographystyle{IEEEtran}
+\bibliography{reference}
+
+\end{document}
