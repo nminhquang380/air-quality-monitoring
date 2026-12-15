@@ -104,6 +104,8 @@ class ModelCfg:
     mu_prior: float = 0.3
     s_scale: float = 1e5
     epochs: int = 15
+    patience: int = 5                # early stopping on validation loss
+    weight_decay: float = 0.05
     lr: float = 3e-4
     batch: int = 16
     alpha_str: float = 0.05          # strength MAE is in s_scale units; keep it from swamping the focal term
@@ -164,7 +166,7 @@ def preset(name: str) -> Config:
         c.sens = SensingCfg(N=6)
         c.model = ModelCfg(patch=5, d=128, layers=4, heads=8, mc_passes=10, window=10,
                            prior="fista", epochs=60, batch=64)
-        c.marl = MarlCfg(episodes=3000, episodes_per_update=16, ppo_epochs=8, hidden=256)
+        c.marl = MarlCfg(episodes=3000, episodes_per_update=48, ppo_epochs=8, hidden=256)
         return c
     raise ValueError(name)
 
@@ -201,6 +203,8 @@ def from_dict(d: dict) -> Config:
         if is_dataclass(getattr(c, f.name)):
             sub = getattr(c, f.name)
             for k, x in v.items():
+                if not hasattr(sub, k):          # field removed since the config was saved
+                    continue
                 cur = getattr(sub, k)
                 setattr(sub, k, tuple(tuple(y) if isinstance(y, list) else y for y in x) if isinstance(cur, tuple) else x)
         else:

@@ -20,16 +20,16 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
-def _wind_bias(disp, u, dt, gamma1, gamma2, u_min=0.5):
-    """disp: (Q, K, 2) displacement query-key in m (d_pq = x_p - x_q); u: (B, 2) m/s.
-    Returns (B, H, Q, K)."""
+def wind_geometry(disp, u, dt, u_min=0.5):
+    """disp: (Q, K, 2) displacement (m); u: (B, 2) wind (m/s).
+    Returns the directional term cos(u, d) and the transit time in frames, each (B, Q, K).
+    Computed once per forward pass and shared by all layers (only gamma differs)."""
     un = torch.clamp(u.norm(dim=-1), min=u_min)                       # (B,)
     dn = disp.norm(dim=-1)                                             # (Q, K)
     cos = torch.einsum("bc,qkc->bqk", u, disp) / (un[:, None, None] * dn.clamp(min=1e-6))
     cos = torch.where(dn[None] > 0, cos, torch.zeros_like(cos))
-    transit = dn[None] / (un[:, None, None] * dt)                      # frames
-    b = gamma1[None, :, None, None] * cos[:, None] - gamma2[None, :, None, None] * transit[:, None]
-    return b
+    transit = dn[None] / (un[:, None, None] * dt)
+    return cos, transit
 
 
 class BiasedAttention(nn.Module):
@@ -44,14 +44,16 @@ class BiasedAttention(nn.Module):
         self.g1 = nn.Parameter(torch.full((heads,), 0.5))
         self.g2 = nn.Parameter(torch.full((heads,), 0.1))
 
-    def forward(self, xq, xk, disp, u, dt):
+    def forward(self, xq, xk, geo):
         B, Q, _ = xq.shape
         K = xk.shape[1]
         q = self.q(xq).view(B, Q, self.h, self.dh).transpose(1, 2)
         k = self.k(xk).view(B, K, self.h, self.dh).transpose(1, 2)
         v = self.v(xk).view(B, K, self.h, self.dh).transpose(1, 2)
         logits = q @ k.transpose(-1, -2) / math.sqrt(self.dh)
-        logits = logits + _wind_bias(disp, u, dt, F.softplus(self.g1), F.softplus(self.g2))
+        cos, transit = geo
+        g1, g2 = F.softplus(self.g1), F.softplus(self.g2)
+        logits = logits + g1[None, :, None, None] * cos[:, None] - g2[None, :, None, None] * transit[:, None]
         att = self.drop(torch.softmax(logits, dim=-1))
         out = (att @ v).transpose(1, 2).reshape(B, Q, -1)
         return self.o(out)
@@ -65,10 +67,10 @@ class Block(nn.Module):
         self.ff = nn.Sequential(nn.Linear(d, 4 * d), nn.GELU(), nn.Dropout(dropout), nn.Linear(4 * d, d))
         self.drop = nn.Dropout(dropout)
 
-    def forward(self, x, disp, u, dt, kv=None):
+    def forward(self, x, geo, kv=None):
         h = self.n1(x)
         kvh = h if kv is None else kv
-        x = x + self.drop(self.att(h, kvh, disp, u, dt))
+        x = x + self.drop(self.att(h, kvh, geo))
         return x + self.drop(self.ff(self.n2(x)))
 
 
@@ -107,7 +109,9 @@ class AttributionNet(nn.Module):
         pc_tok = pc.repeat(self.W, 1)                                                  # (W*P, 2)
         self.register_buffer("disp_tok", pc_tok[:, None, :] - pc_tok[None, :, :])      # x_p - x_q
         cxy = torch.as_tensor(np.asarray(cand_xy)[:, :2], dtype=torch.float32)
-        self.register_buffer("disp_cand", cxy[:, None, :] - pc_tok[None, :, :])        # candidate - patch
+        # d measured FROM the candidate TO the patch centre (Sec. IV-B): positive alignment with
+        # the wind means the patch lies downwind of the candidate, where its plume is observed
+        self.register_buffer("disp_cand", pc_tok[None, :, :] - cxy[:, None, :])        # patch - candidate
         self.register_buffer("cand_pos", cxy / torch.tensor([d.Lx, d.Ly]))
         self.dt = cfg.scen.dt
         self.s_scale = m.s_scale
@@ -122,30 +126,30 @@ class AttributionNet(nn.Module):
 
     def forward(self, C, V, wind, prior):
         z = self.tokens(C, V)
+        geo_tok = wind_geometry(self.disp_tok, wind, self.dt)
         for blk in self.enc:
-            z = blk(z, self.disp_tok, wind, self.dt)
+            z = blk(z, geo_tok)
         B = C.shape[0]
         pr = prior / self.s_scale
         qf = torch.cat([fourier(self.cand_pos)[None].expand(B, -1, -1), pr], dim=-1)
         h = self.cand_in(qf)
-        h = self.cross(h, self.disp_cand, wind, self.dt, kv=z)
+        h = self.cross(h, wind_geometry(self.disp_cand, wind, self.dt), kv=z)
         logit = self.loc(h).squeeze(-1)
         s = F.softplus(pr + self.str(h)) * self.s_scale
         return logit, s
 
     @torch.no_grad()
     def mc_predict(self, C, V, wind, prior, passes):
-        """MC-dropout averaged, temperature-calibrated presence and mean strengths."""
+        """MC-dropout averaged, temperature-calibrated presence and mean strengths.
+        The `passes` stochastic forward passes run as one batch."""
         was = self.training
         self.train()
-        ps, ss = [], []
-        for _ in range(passes):
-            lg, s = self(C, V, wind, prior)
-            ps.append(torch.sigmoid(lg / self.temperature))
-            ss.append(s)
+        B = C.shape[0]
+        rep = lambda x: x.repeat(passes, *([1] * (x.dim() - 1)))
+        lg, s = self(rep(C), rep(V), rep(wind), rep(prior))
         self.train(was)
-        P = torch.stack(ps)
-        return P.mean(0), torch.stack(ss).mean(0), P
+        P = torch.sigmoid(lg / self.temperature).view(passes, B, -1)
+        return P.mean(0), s.view(passes, B, *s.shape[1:]).mean(0), P
 
 
 def binary_entropy(p):

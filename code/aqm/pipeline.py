@@ -21,8 +21,8 @@ import numpy as np
 import torch
 
 from .config import apply_overrides, from_dict, preset, to_dict
-from .env import N_ACT, SwarmEnv
-from .marl import Actor, Attributor, rollout, train_mappo
+from .env import SwarmEnv
+from .marl import Actor, rollout, train_mappo
 from .metrics import ospa, precision_recall
 from .model import AttributionNet, attribution_loss
 from .scenario import Bank, build_bank
@@ -151,7 +151,9 @@ def _tensors(out_dir, split, dev):
 
 
 def _to(batch, dev):
-    return [b.to(dev).float() for b in batch]
+    if str(dev).startswith("cuda"):
+        return [b.pin_memory().to(dev, non_blocking=True).float() for b in batch]
+    return [b.float() for b in batch]
 
 
 def load_model(cfg, dev="cpu"):
@@ -162,82 +164,107 @@ def load_model(cfg, dev="cpu"):
 
 
 @torch.no_grad()
-def _predict(net, data, dev, bs):
+def _predict(net, data, dev, bs, amp=False):
     net.eval()
     L, S, P, R = [], [], [], []
     for b in range(0, data[0].shape[0], bs):
         C, V, wd, pr, pres, rates = _to([x[b:b + bs] for x in data], dev)
-        lg, s = net(C, V, wd, pr)
-        L.append(lg), S.append(s), P.append(pres), R.append(rates)
+        with torch.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=amp):
+            lg, s = net(C, V, wd, pr)
+        L.append(lg.float()), S.append(s.float()), P.append(pres), R.append(rates)
     return torch.cat(L), torch.cat(S), torch.cat(P), torch.cat(R)
 
 
+def _detection(prob, pres, thr):
+    pred = (prob >= thr).float()
+    tp = (pred * pres).sum()
+    return float(tp / pred.sum().clamp(min=1)), float(tp / pres.sum().clamp(min=1))
+
+
 def cmd_train(cfg, log):
+    m = cfg.model
     dev = cfg.device if (cfg.device == "cpu" or torch.cuda.is_available()) else "cpu"
+    amp = dev.startswith("cuda")
     tr = _tensors(cfg.out_dir, "train", dev)
     va = _tensors(cfg.out_dir, "val", dev)
     bank = Bank(os.path.join(cfg.out_dir, "bank_train.npz"), cfg)
     net = AttributionNet(cfg, bank.cand).to(dev)
-    opt = torch.optim.AdamW(net.parameters(), lr=cfg.model.lr, weight_decay=1e-4)
+    opt = torch.optim.AdamW(net.parameters(), lr=m.lr, weight_decay=m.weight_decay)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=m.epochs)
+    scaler = torch.amp.GradScaler("cuda", enabled=amp)
     n = tr[0].shape[0]
-    log(f"[attr] {n} training samples, {va[0].shape[0]} validation samples, device {dev}")
-    best = 1e9
-    for ep in range(cfg.model.epochs):
+    log(f"[attr] {n} training samples, {va[0].shape[0]} validation samples, device {dev}, AMP {amp}")
+    # reference: the physics prior alone on the validation set (same detection rule as evaluation)
+    pr_prob = (va[3].mean(-1) >= 0.25 * cfg.scen.rate_min).float()
+    p0, r0 = _detection(pr_prob, va[4], 0.5)
+    log(f"[attr] physics-prior-only reference on val: precision {p0:.2f} recall {r0:.2f} "
+        f"(base rate of active candidates {float(va[4].mean()):.3f})")
+    best, bad = 1e9, 0
+    for ep in range(m.epochs):
         net.train()
         perm = torch.randperm(n)
         tot = 0.0
-        for b in range(0, n, cfg.model.batch):
-            idx = perm[b:b + cfg.model.batch]
+        for b in range(0, n, m.batch):
+            idx = perm[b:b + m.batch]
             C, V, wd, pr, pres, rates = _to([x[idx] for x in tr], dev)
-            lg, s = net(C, V, wd, pr)
-            loss, _ = attribution_loss(lg, s, pres, rates, cfg)
-            opt.zero_grad()
-            loss.backward()
+            with torch.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=amp):
+                lg, s = net(C, V, wd, pr)
+            loss, _ = attribution_loss(lg.float(), s.float(), pres, rates, cfg)
+            opt.zero_grad(set_to_none=True)
+            scaler.scale(loss).backward()
+            scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
-            opt.step()
+            scaler.step(opt)
+            scaler.update()
             tot += float(loss.detach()) * len(idx)
-        net.eval()
-        lg, s, vp, vr = _predict(net, va, dev, cfg.model.batch)
+        sched.step()
+        lg, s, vp, vr = _predict(net, va, dev, 2 * m.batch, amp)
         with torch.no_grad():
             vl, parts = attribution_loss(lg, s, vp, vr, cfg)
-            pred = (torch.sigmoid(lg) >= cfg.model.det_thresh).float()
-            tp = (pred * vp).sum()
-            prec = float(tp / pred.sum().clamp(min=1))
-            rec = float(tp / vp.sum().clamp(min=1))
-        if float(vl) < best:
-            best = float(vl)
+        prec, rec = _detection(torch.sigmoid(lg), vp, m.det_thresh)
+        improved = float(vl) < best - 1e-4
+        if improved:
+            best, bad = float(vl), 0
             torch.save(net.state_dict(), os.path.join(cfg.out_dir, "attr.pt"))
-        log(f"[attr] epoch {ep + 1}/{cfg.model.epochs} train {tot / n:.4f} val {float(vl):.4f} "
-            f"(focal {parts['focal']:.4f}, strength {parts['strength']:.3f}) val prec {prec:.2f} rec {rec:.2f}")
-    # temperature scaling on validation logits (Guo et al., 2017)
+        else:
+            bad += 1
+        log(f"[attr] epoch {ep + 1}/{m.epochs} train {tot / n:.4f} val {float(vl):.4f} "
+            f"(focal {parts['focal']:.4f}, strength {parts['strength']:.3f}) val prec {prec:.2f} rec {rec:.2f}"
+            f"{' *' if improved else ''}")
+        if bad >= m.patience:
+            log(f"[attr] early stop: no validation improvement for {m.patience} epochs")
+            break
+    # temperature scaling on validation logits (Guo et al., 2017): bounded grid search
     net.load_state_dict(torch.load(os.path.join(cfg.out_dir, "attr.pt"), map_location="cpu"))
-    lg, _, vp, _ = _predict(net, va, dev, cfg.model.batch)
-    logT = torch.zeros(1, requires_grad=True, device=dev)
-    o = torch.optim.LBFGS([logT], lr=0.1, max_iter=100)
-
-    def closure():
-        o.zero_grad()
-        l = torch.nn.functional.binary_cross_entropy_with_logits(lg / logT.exp(), vp)
-        l.backward()
-        return l
-    o.step(closure)
-    net.temperature.data = logT.detach().exp()
+    lg, _, vp, _ = _predict(net, va, dev, 2 * m.batch, amp)
+    lg, vp = lg.float().cpu(), vp.cpu()
+    grid = torch.logspace(-1, 1, 81)
+    nll = torch.stack([torch.nn.functional.binary_cross_entropy_with_logits(lg / T, vp) for T in grid])
+    T = float(grid[int(torch.argmin(nll))])
+    net.temperature.data = torch.tensor([T])
     torch.save(net.state_dict(), os.path.join(cfg.out_dir, "attr.pt"))
-    log(f"[attr] temperature T = {float(net.temperature):.3f}")
+    prec, rec = _detection(torch.sigmoid(lg / T), vp, m.det_thresh)
+    log(f"[attr] temperature T = {T:.3f} (val NLL {float(nll[40]):.4f} -> {float(nll.min()):.4f}); "
+        f"calibrated val prec {prec:.2f} rec {rec:.2f}")
+    if T in (float(grid[0]), float(grid[-1])):
+        log("[attr] WARNING: temperature at the edge of the search range; the model is badly miscalibrated")
 
 
 # ------------------------------------------------------------------ stage 2: MARL
 def cmd_marl(cfg, log):
-    torch.set_num_threads(max(1, os.cpu_count() // 2))
-    net = load_model(cfg)
-    bank = Bank(os.path.join(cfg.out_dir, "bank_train.npz"), cfg)
-    attr = Attributor(net, cfg)
-    for aware in (True, False):
-        env = SwarmEnv(cfg, bank, np.random.default_rng(cfg.seed + (7 if aware else 8)))
-        actor, critic, hist = train_mappo(env, attr, cfg, log=log, comm_aware=aware)
-        tag = "comm" if aware else "nocomm"
-        torch.save(actor.state_dict(), os.path.join(cfg.out_dir, f"actor_{tag}.pt"))
-        np.savetxt(os.path.join(cfg.out_dir, f"returns_{tag}.csv"), hist, delimiter=",")
+    from .parallel import make_pool
+    pool, ngpu, nw = make_pool(cfg, os.path.join(cfg.out_dir, "bank_train.npz"), os.path.join(cfg.out_dir, "attr.pt"),
+                               workers=min(cfg.workers, cfg.marl.episodes_per_update))
+    log(f"[mappo] {nw} rollout workers, {ngpu} GPU(s) for the attribution model")
+    try:
+        for aware in (True, False):
+            actor, critic, hist = train_mappo(pool, cfg, log=log, comm_aware=aware,
+                                              seed0=cfg.seed * 1000 + (0 if aware else 500))
+            tag = "comm" if aware else "nocomm"
+            torch.save(actor.state_dict(), os.path.join(cfg.out_dir, f"actor_{tag}.pt"))
+            np.savetxt(os.path.join(cfg.out_dir, f"returns_{tag}.csv"), hist, delimiter=",")
+    finally:
+        pool.shutdown()
 
 
 # ------------------------------------------------------------------ evaluation
@@ -297,63 +324,72 @@ def crb_efficiency(env, s_hat, active):
     return float(rmse / bound), float(bound)
 
 
+def evaluate_one(cfg, bank, attr, j, pol, actor_state):
+    """One (scenario, policy) episode with the uplink on; returns a metrics row."""
+    rng = np.random.default_rng(1000 + j)                    # same initial positions / noise per scenario
+    env = SwarmEnv(cfg, bank, rng)
+    truth_xy = bank.cand[bank.active[j], :2]
+    spacing = (cfg.domain.Lx - 2 * cfg.domain.cand_margin) / max(cfg.domain.n_cand_side - 1, 1)
+    eps = 0.5 * spacing
+    traj = dict(ospa=[], U=[])
+
+    def rec(env_, out):
+        est = np.flatnonzero(out["p"] >= cfg.model.det_thresh)
+        traj["ospa"].append(ospa(bank.cand[est, :2], truth_xy, c=500.0))
+        traj["U"].append(out["U"])
+    if pol.startswith("mappo"):
+        actor = Actor(SwarmEnv.obs_dim(cfg), cfg.marl.hidden)
+        actor.load_state_dict(actor_state)
+        rollout(env, attr, actor, None, cfg, comm_aware=(pol == "mappo_comm"), channel=True, greedy=True,
+                j=j, record=rec)
+    else:
+        sp = ScriptedPolicy(pol, cfg, rng)
+        env.reset(j=j, comm=True)
+        out = attr(env)
+        for _ in range(env.T):
+            env.step(sp.act(env, out["u"]))
+            out = attr(env)
+            rec(env, out)
+    out = attr(env)
+    est = np.flatnonzero(out["p"] >= cfg.model.det_thresh)
+    prec, recall = precision_recall(est, bank.active[j])
+    tgt = env.targets()
+    act = bank.active[j]
+    s_err = float(np.linalg.norm(out["s"][act] - tgt["rates"][act]) / np.linalg.norm(tgt["rates"][act]))
+    pr_est = np.flatnonzero(out["prior"].mean(1) >= 0.25 * cfg.scen.rate_min)     # physics prior alone
+    eff, bound = crb_efficiency(env, out["s"], act)
+    tid = next((k + 1 for k, v in enumerate(traj["ospa"]) if v <= eps), np.nan)
+    st = env.uplink.stats
+    return dict(scenario=j, policy=pol, K=len(act), ospa=traj["ospa"][-1], T_id=tid,
+                U_T=traj["U"][-1], precision=prec, recall=recall, strength_rel_err=s_err,
+                crb_eff=eff, crb_bound=bound,
+                ospa_prior_only=ospa(bank.cand[pr_est, :2], truth_xy, c=500.0),
+                delivered_ratio=st["delivered"] / max(st["sent"], 1),
+                mean_alt=float(np.mean(env.alt_log)))
+
+
 def cmd_evaluate(cfg, log):
-    net = load_model(cfg)
-    bank = Bank(os.path.join(cfg.out_dir, "bank_test.npz"), cfg)
-    attr = Attributor(net, cfg)
-    pols = ["lawnmower", "random", "greedy"]
-    actors = {}
+    from .parallel import eval_task, make_pool
+    bank_path = os.path.join(cfg.out_dir, "bank_test.npz")
+    nscen = len(np.load(bank_path)["seeds"])
+    pols, states = ["lawnmower", "random", "greedy"], {}
     for tag in ("comm", "nocomm"):
         p = os.path.join(cfg.out_dir, f"actor_{tag}.pt")
         if os.path.exists(p):
-            a = Actor(SwarmEnv.obs_dim(cfg), cfg.marl.hidden)
-            a.load_state_dict(torch.load(p))
-            actors[f"mappo_{tag}"] = a
+            states[f"mappo_{tag}"] = torch.load(p, map_location="cpu")
             pols.append(f"mappo_{tag}")
-    spacing = (cfg.domain.Lx - 2 * cfg.domain.cand_margin) / max(cfg.domain.n_cand_side - 1, 1)
-    eps = 0.5 * spacing
+    tasks = [(j, pol, states.get(pol)) for j in range(nscen) for pol in pols]
+    pool, ngpu, nw = make_pool(cfg, bank_path, os.path.join(cfg.out_dir, "attr.pt"),
+                               workers=min(cfg.workers, len(tasks)))
+    log(f"[eval] {len(tasks)} episodes on {nw} workers, {ngpu} GPU(s)")
     rows = []
-    for j in range(len(bank)):
-        for pol in pols:
-            rng = np.random.default_rng(1000 + j)              # same initial positions / noise per scenario
-            env = SwarmEnv(cfg, bank, rng)
-            truth_xy = bank.cand[bank.active[j], :2]
-            traj = dict(ospa=[], U=[])
-
-            def rec(env_, out):
-                est = np.flatnonzero(out["p"] >= cfg.model.det_thresh)
-                traj["ospa"].append(ospa(bank.cand[est, :2], truth_xy, c=500.0))
-                traj["U"].append(out["U"])
-            if pol.startswith("mappo"):
-                rollout(env, attr, actors[pol], lambda s: torch.zeros(s.shape[0]), cfg,
-                        comm_aware=(pol == "mappo_comm"), channel=True, greedy=True, j=j, record=rec)
-            else:
-                sp = ScriptedPolicy(pol, cfg, rng)
-                env.reset(j=j, comm=True)
-                out = attr(env)
-                for _ in range(env.T):
-                    env.step(sp.act(env, out["u"]))
-                    out = attr(env)
-                    rec(env, out)
-            out = attr(env)
-            est = np.flatnonzero(out["p"] >= cfg.model.det_thresh)
-            prec, recall = precision_recall(est, bank.active[j])
-            tgt = env.targets()
-            act = bank.active[j]
-            s_err = float(np.linalg.norm(out["s"][act] - tgt["rates"][act]) / np.linalg.norm(tgt["rates"][act]))
-            # physics-prior-only baseline on the same readings
-            pr_mean = out["prior"].mean(1)
-            pr_est = np.flatnonzero(pr_mean >= 0.25 * cfg.scen.rate_min)
-            eff, bound = crb_efficiency(env, out["s"], act)
-            tid = next((k + 1 for k, v in enumerate(traj["ospa"]) if v <= eps), np.nan)
-            st = env.uplink.stats
-            rows.append(dict(scenario=j, policy=pol, K=len(act), ospa=traj["ospa"][-1], T_id=tid,
-                             U_T=traj["U"][-1], precision=prec, recall=recall, strength_rel_err=s_err,
-                             crb_eff=eff, crb_bound=bound,
-                             ospa_prior_only=ospa(bank.cand[pr_est, :2], truth_xy, c=500.0),
-                             delivered_ratio=st["delivered"] / max(st["sent"], 1),
-                             mean_alt=float(np.mean(env.alt_log))))
-        log(f"[eval] scenario {j + 1}/{len(bank)} done")
+    try:
+        for k, r in enumerate(pool.map(eval_task, tasks), 1):
+            rows.append(r)
+            if k % max(1, len(tasks) // 10) == 0:
+                log(f"[eval] {k}/{len(tasks)} episodes")
+    finally:
+        pool.shutdown()
     import pandas as pd
     df = pd.DataFrame(rows)
     df.to_csv(os.path.join(cfg.out_dir, "metrics.csv"), index=False)

@@ -78,6 +78,7 @@ class SwarmEnv:
         self.op_true = PuffOperator(self.cand, c.scen.dt, sp_true, dr_true, stability="D",
                                     zmix=c.domain.zmix, n_sub=3)
         self._rows = {}               # cache: (reading id, emission step, true?) -> (Nc,)
+        self._krig = {}               # cache: (frame, number of delivered readings in it) -> (mean, var)
         self.alt_log = []
         return self
 
@@ -184,14 +185,18 @@ class SwarmEnv:
         prior_mean = float(np.mean([r["y"] for r in self.delivered])) if self.delivered else 10.0
         for w, tau in enumerate(taus):
             rds = [r for r in self.delivered if r["step"] == tau]
+            key = (tau, len(rds))
             if tau < 0 or not rds:
                 m, v = ordinary_kriging(None, [], [], self.grid_pts, prior_mean=prior_mean)
+            elif key in self._krig:                  # frame unchanged since last step (no late packets)
+                m, v = self._krig[key]
             else:
                 P = np.array([r["pts"].mean(0) for r in rds])
                 y = np.array([r["y"] for r in rds])
                 var = np.array([noise_variance(max(r["y"], 0), self.sp) if r["uav"] >= 0
                                 else c.sens.sigma_st ** 2 for r in rds])
                 m, v = ordinary_kriging(P, y, var, self.grid_pts)
+                self._krig[key] = (m, v)
             C[w] = m.reshape(L, n, n)
             V[w] = v.reshape(L, n, n)
         k0 = max(self.t - 1, 0)

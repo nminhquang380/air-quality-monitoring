@@ -17,12 +17,14 @@ class Attributor:
     """Frozen attribution model + feature construction: gives u_t, U_t and estimates."""
 
     def __init__(self, model, cfg, device="cpu"):
-        self.m, self.cfg, self.dev = model.eval(), cfg, device
+        self.m, self.cfg, self.dev = model.to(device).eval(), cfg, device
 
     def __call__(self, env: SwarmEnv, prior_kind=None):
         f = env.features(prior_kind)
         t = lambda a: torch.as_tensor(a)[None].to(self.dev)
-        p, s, _ = self.m.mc_predict(t(f["C"]), t(f["V"]), t(f["wind"]), t(f["prior"]), self.cfg.model.mc_passes)
+        with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=str(self.dev).startswith("cuda")):
+            p, s, _ = self.m.mc_predict(t(f["C"]), t(f["V"]), t(f["wind"]), t(f["prior"]), self.cfg.model.mc_passes)
+        p, s = p.float(), s.float()
         p = p[0].cpu().numpy()
         u = binary_entropy(torch.as_tensor(p)).numpy()
         return dict(p=p, u=u, U=float(u.sum()), s=s[0].cpu().numpy(), prior=f["prior"])
@@ -62,7 +64,7 @@ def rollout(env, attr, actor, critic, cfg, comm_aware=True, greedy=False, j=None
             dist = actor(torch.as_tensor(o), torch.as_tensor(masks))
             a = dist.probs.argmax(-1) if greedy else dist.sample()
             lp = dist.log_prob(a)
-            v = critic(torch.as_tensor(s)[None])[0]
+            v = critic(torch.as_tensor(s)[None])[0] if critic is not None else torch.zeros(())
         env.step(a.numpy())
         out = attr(env)
         r = U_prev - out["U"]
@@ -87,31 +89,36 @@ def gae(rew, val, gamma, lam):
     return adv, adv + np.asarray(val)
 
 
-def train_mappo(env, attr, cfg, log=print, comm_aware=True):
+def train_mappo(pool, cfg, log=print, comm_aware=True, seed0=0):
+    """MAPPO with episodes collected in parallel by `pool` (aqm.parallel.make_pool).
+    A comm-agnostic policy (comm_aware=False) is trained with ideal delivery and no
+    link features in its observation."""
     m = cfg.marl
     actor = Actor(SwarmEnv.obs_dim(cfg), m.hidden)
     critic = Critic(SwarmEnv.state_dim(cfg), m.hidden)
     oa = torch.optim.Adam(actor.parameters(), lr=m.lr_actor)
     oc = torch.optim.Adam(critic.parameters(), lr=m.lr_critic)
-    hist = []
-    ep = 0
+    hist, ep, upd = [], 0, 0
+    N = cfg.sens.N
     while ep < m.episodes:
-        batch = []
-        for _ in range(m.episodes_per_update):
-            b = rollout(env, attr, actor, critic, cfg, comm_aware=comm_aware)
-            adv, ret = gae(b["rew"], b["val"], m.gamma, m.gae_lambda)
-            b["adv"], b["ret"] = adv, ret
-            batch.append(b)
-            hist.append(float(np.sum(b["rew"])))
-            ep += 1
-        O = torch.as_tensor(np.concatenate([np.stack(b["obs"]).reshape(-1, SwarmEnv.obs_dim(cfg)) for b in batch]))
-        Mk = torch.as_tensor(np.concatenate([np.stack(b["mask"]).reshape(-1, N_ACT) for b in batch]))
-        A = torch.as_tensor(np.concatenate([np.stack(b["act"]).ravel() for b in batch]))
-        LP = torch.as_tensor(np.concatenate([np.stack(b["logp"]).ravel() for b in batch]))
-        N = cfg.sens.N
+        state = {k: v.detach().cpu() for k, v in actor.state_dict().items()}
+        tasks = [(state, comm_aware, comm_aware, False, None, seed0 + 1_000_003 * upd + e)
+                 for e in range(m.episodes_per_update)]
+        batch = list(pool.map(rollout_task, tasks))
+        upd += 1
+        with torch.no_grad():
+            for b in batch:
+                b["val"] = critic(torch.as_tensor(b["state"])).numpy()
+                b["adv"], b["ret"] = gae(b["rew"], b["val"], m.gamma, m.gae_lambda)
+                hist.append(float(np.sum(b["rew"])))
+        ep += len(batch)
+        O = torch.as_tensor(np.concatenate([b["obs"].reshape(-1, SwarmEnv.obs_dim(cfg)) for b in batch]))
+        Mk = torch.as_tensor(np.concatenate([b["mask"].reshape(-1, N_ACT) for b in batch]))
+        A = torch.as_tensor(np.concatenate([b["act"].ravel() for b in batch]))
+        LP = torch.as_tensor(np.concatenate([b["logp"].ravel() for b in batch]))
         ADV = torch.as_tensor(np.concatenate([np.repeat(b["adv"], N) for b in batch]), dtype=torch.float32)
         ADV = (ADV - ADV.mean()) / (ADV.std() + 1e-8)
-        S = torch.as_tensor(np.concatenate([np.stack(b["state"]) for b in batch]))
+        S = torch.as_tensor(np.concatenate([b["state"] for b in batch]))
         RET = torch.as_tensor(np.concatenate([b["ret"] for b in batch]), dtype=torch.float32)
         for _ in range(m.ppo_epochs):
             dist = actor(O, Mk)
@@ -128,5 +135,8 @@ def train_mappo(env, attr, cfg, log=print, comm_aware=True):
             nn.utils.clip_grad_norm_(critic.parameters(), 0.5)
             oc.step()
         log(f"[mappo{'-comm' if comm_aware else '-nocomm'}] episodes {ep}/{m.episodes} "
-            f"mean return (last {m.episodes_per_update}) {np.mean(hist[-m.episodes_per_update:]):.3f}")
+            f"mean return {np.mean(hist[-len(batch):]):.3f} (+/- {np.std(hist[-len(batch):]):.3f})")
     return actor, critic, hist
+
+
+from .parallel import rollout_task  # noqa: E402  (after definitions: parallel imports this module lazily)
