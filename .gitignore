@@ -32,4 +32,14 @@
 __pycache__/
 *.pyc
 .venv/
-code/results/
+# Run outputs: keep the small, readable files (logs, csv, json, md, figures) so results can be pushed
+# and reviewed; never commit the heavy data banks, datasets or checkpoints.
+code/results/**/*.npz
+code/results/**/*.npy
+code/results/**/*.pt
+code/results/**/*.pth
+code/results/**/*.pkl
+code/results/**/*.h5
+code/results/**/*.zarr
+code/results/**/smoke/
+!code/results/**/*.log

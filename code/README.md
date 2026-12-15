@@ -9,8 +9,13 @@ cd code
 VENV=1 ./run_all.sh full       # server: paper-scale pipeline (creates .venv, uses all cores + GPU)
 ```
 
-Each mode writes `results/<mode>/run_all.log`, and the pipeline modes write
-`results/<mode>/summary.csv` (one row per acquisition policy). **`quick` is a smoke
+Each mode writes `results/<mode>/run_all.log`. After every pipeline run, `run_all.sh` collects
+all outputs that exist into `results/<mode>/summary.md` (+ `summary_all.csv`): attribution AP/F1
+against the physics prior, the per-epoch training history, MAPPO returns, and the per-policy
+evaluation table (`summary.csv`). `./run_all.sh summary full` rebuilds it without running anything.
+`STAGES="report" ./run_all.sh full` re-scores an existing `attr.pt` without retraining.
+Small result files (logs, csv, json, md, png) are git-tracked so they can be pushed for review;
+banks, datasets and checkpoints (`*.npz`, `*.pt`) are ignored. **`quick` is a smoke
 test of the machinery, not a source of paper numbers**: the model trains for a few
 epochs on a few hundred samples and MAPPO for 60 episodes.
 

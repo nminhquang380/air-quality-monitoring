@@ -3,6 +3,7 @@
   python -m aqm.pipeline bank     --preset quick      # ground-truth scenario banks (FV3D)
   python -m aqm.pipeline dataset  --preset quick      # supervised samples from randomized trajectories
   python -m aqm.pipeline train    --preset quick      # attribution model + temperature calibration
+  python -m aqm.pipeline report   --preset quick      # re-score an existing attr.pt (AP vs physics prior), no training
   python -m aqm.pipeline marl     --preset quick      # MAPPO (comm-aware and comm-agnostic)
   python -m aqm.pipeline evaluate --preset quick      # policies x scenarios -> metrics.csv, summary
   python -m aqm.pipeline all      --preset quick
@@ -181,6 +182,81 @@ def _detection(prob, pres, thr):
     return float(tp / pred.sum().clamp(min=1)), float(tp / pres.sum().clamp(min=1))
 
 
+def _avg_precision(score, y):
+    """area under the precision-recall curve (step-wise AP); threshold-free, invariant to temperature."""
+    score, y = score.flatten().float(), y.flatten().float()
+    order = torch.argsort(score, descending=True)
+    y = y[order]
+    tp = torch.cumsum(y, 0)
+    prec = tp / torch.arange(1, len(y) + 1, dtype=torch.float32)
+    return float((prec * y).sum() / y.sum().clamp(min=1))
+
+
+def _best_f1(prob, y):
+    """threshold on the validation set that maximises F1 -> (thr, prec, rec, f1)."""
+    prob, y = prob.flatten().float(), y.flatten().float()
+    order = torch.argsort(prob, descending=True)
+    ps, ys = prob[order], y[order]
+    tp = torch.cumsum(ys, 0)
+    k = torch.arange(1, len(ys) + 1, dtype=torch.float32)
+    prec, rec = tp / k, tp / ys.sum().clamp(min=1)
+    f1 = 2 * prec * rec / (prec + rec).clamp(min=1e-12)
+    i = int(torch.argmax(f1))
+    return float(ps[i]), float(prec[i]), float(rec[i]), float(f1[i])
+
+
+def _f1(p, r):
+    return 2 * p * r / max(p + r, 1e-12)
+
+
+def _prior_reference(cfg, va):
+    """the physics prior alone: continuous score = mean prior rate, rule = same as in evaluation."""
+    score = va[3].mean(-1)
+    p0, r0 = _detection((score >= 0.25 * cfg.scen.rate_min).float(), va[4], 0.5)
+    return dict(prior_ap=_avg_precision(score, va[4]), prior_prec=p0, prior_rec=r0, prior_f1=_f1(p0, r0))
+
+
+def _save_cfg(cfg):
+    with open(os.path.join(cfg.out_dir, "config.json"), "w") as f:
+        json.dump(to_dict(cfg), f, indent=1)
+
+
+def _finalise_attr(cfg, log, net, va, dev, amp, extra=None):
+    """temperature scaling (Guo et al., 2017), F1-optimal threshold on val, metrics -> attr_metrics.json."""
+    m = cfg.model
+    lg, s, vp, vr = _predict(net, va, dev, 2 * m.batch, amp)
+    lg, s, vp, vr = lg.float().cpu(), s.float().cpu(), vp.cpu(), vr.cpu()
+    grid = torch.logspace(-1, 1, 81)
+    nll = torch.stack([torch.nn.functional.binary_cross_entropy_with_logits(lg / T, vp) for T in grid])
+    T = float(grid[int(torch.argmin(nll))])
+    net.temperature.data = torch.tensor([T])
+    torch.save(net.state_dict(), os.path.join(cfg.out_dir, "attr.pt"))
+    prob = torch.sigmoid(lg / T)
+    p05, r05 = _detection(prob, vp, 0.5)
+    thr, pf, rf, f1 = _best_f1(prob, vp)
+    mask = vp[..., None]
+    smae = float((torch.abs(s - vr) / m.s_scale * mask).sum() / mask.sum().clamp(min=1) / s.shape[-1])
+    ref = _prior_reference(cfg, va)
+    res = dict(temperature=T, val_nll_T1=float(nll[40]), val_nll=float(nll.min()), base_rate=float(vp.mean()),
+               net_ap=_avg_precision(lg, vp), net_prec_at_0p5=p05, net_rec_at_0p5=r05, net_f1_at_0p5=_f1(p05, r05),
+               det_thresh=thr, net_prec=pf, net_rec=rf, net_f1=f1, strength_mae=smae, **ref, **(extra or {}))
+    log(f"[attr] temperature T = {T:.3f} (val NLL {res['val_nll_T1']:.4f} -> {res['val_nll']:.4f})")
+    log(f"[attr] val AP: network {res['net_ap']:.3f} | physics prior {res['prior_ap']:.3f} | "
+        f"chance {res['base_rate']:.3f}")
+    log(f"[attr] val F1: network {f1:.3f} (thr {thr:.3f}: prec {pf:.2f} rec {rf:.2f}) | "
+        f"physics prior {ref['prior_f1']:.3f} (prec {ref['prior_prec']:.2f} rec {ref['prior_rec']:.2f})")
+    if T in (float(grid[0]), float(grid[-1])):
+        log("[attr] WARNING: temperature at the edge of the search range; the model is badly miscalibrated")
+    verdict = "BEATS" if res["net_ap"] > 1.1 * res["prior_ap"] else "DOES NOT clearly beat"
+    log(f"[attr] verdict: network {verdict} the physics prior (AP ratio {res['net_ap'] / max(res['prior_ap'], 1e-9):.2f})")
+    # evaluation uses the val-selected threshold, not a fixed 0.5 (base rate is ~5 %)
+    m.det_thresh = thr
+    _save_cfg(cfg)
+    with open(os.path.join(cfg.out_dir, "attr_metrics.json"), "w") as f:
+        json.dump(res, f, indent=1)
+    return res
+
+
 def cmd_train(cfg, log):
     m = cfg.model
     dev = cfg.device if (cfg.device == "cpu" or torch.cuda.is_available()) else "cpu"
@@ -195,11 +271,12 @@ def cmd_train(cfg, log):
     n = tr[0].shape[0]
     log(f"[attr] {n} training samples, {va[0].shape[0]} validation samples, device {dev}, AMP {amp}")
     # reference: the physics prior alone on the validation set (same detection rule as evaluation)
-    pr_prob = (va[3].mean(-1) >= 0.25 * cfg.scen.rate_min).float()
-    p0, r0 = _detection(pr_prob, va[4], 0.5)
-    log(f"[attr] physics-prior-only reference on val: precision {p0:.2f} recall {r0:.2f} "
-        f"(base rate of active candidates {float(va[4].mean()):.3f})")
-    best, bad = 1e9, 0
+    ref = _prior_reference(cfg, va)
+    log(f"[attr] physics-prior-only reference on val: AP {ref['prior_ap']:.3f}, precision {ref['prior_prec']:.2f} "
+        f"recall {ref['prior_rec']:.2f} (base rate of active candidates {float(va[4].mean()):.3f})")
+    # model selection / early stopping on validation AP of the presence head: the total loss is dominated by the
+    # strength term, which overfits first and used to stop training while detection was still improving
+    best, bad, best_ep, hist = -1.0, 0, 0, []
     for ep in range(m.epochs):
         net.train()
         perm = torch.randperm(n)
@@ -221,33 +298,35 @@ def cmd_train(cfg, log):
         lg, s, vp, vr = _predict(net, va, dev, 2 * m.batch, amp)
         with torch.no_grad():
             vl, parts = attribution_loss(lg, s, vp, vr, cfg)
-        prec, rec = _detection(torch.sigmoid(lg), vp, m.det_thresh)
-        improved = float(vl) < best - 1e-4
+        ap = _avg_precision(lg, vp)
+        _, _, _, f1 = _best_f1(torch.sigmoid(lg), vp)
+        hist.append(dict(epoch=ep + 1, train=tot / n, val=float(vl), focal=parts["focal"],
+                         strength=parts["strength"], ap=ap, f1=f1))
+        improved = ap > best + 1e-4
         if improved:
-            best, bad = float(vl), 0
+            best, bad, best_ep = ap, 0, ep + 1
             torch.save(net.state_dict(), os.path.join(cfg.out_dir, "attr.pt"))
         else:
             bad += 1
         log(f"[attr] epoch {ep + 1}/{m.epochs} train {tot / n:.4f} val {float(vl):.4f} "
-            f"(focal {parts['focal']:.4f}, strength {parts['strength']:.3f}) val prec {prec:.2f} rec {rec:.2f}"
+            f"(focal {parts['focal']:.4f}, strength {parts['strength']:.3f}) val AP {ap:.3f} best-F1 {f1:.3f}"
             f"{' *' if improved else ''}")
         if bad >= m.patience:
             log(f"[attr] early stop: no validation improvement for {m.patience} epochs")
             break
-    # temperature scaling on validation logits (Guo et al., 2017): bounded grid search
     net.load_state_dict(torch.load(os.path.join(cfg.out_dir, "attr.pt"), map_location="cpu"))
-    lg, _, vp, _ = _predict(net, va, dev, 2 * m.batch, amp)
-    lg, vp = lg.float().cpu(), vp.cpu()
-    grid = torch.logspace(-1, 1, 81)
-    nll = torch.stack([torch.nn.functional.binary_cross_entropy_with_logits(lg / T, vp) for T in grid])
-    T = float(grid[int(torch.argmin(nll))])
-    net.temperature.data = torch.tensor([T])
-    torch.save(net.state_dict(), os.path.join(cfg.out_dir, "attr.pt"))
-    prec, rec = _detection(torch.sigmoid(lg / T), vp, m.det_thresh)
-    log(f"[attr] temperature T = {T:.3f} (val NLL {float(nll[40]):.4f} -> {float(nll.min()):.4f}); "
-        f"calibrated val prec {prec:.2f} rec {rec:.2f}")
-    if T in (float(grid[0]), float(grid[-1])):
-        log("[attr] WARNING: temperature at the edge of the search range; the model is badly miscalibrated")
+    import pandas as pd
+    pd.DataFrame(hist).to_csv(os.path.join(cfg.out_dir, "train_history.csv"), index=False)
+    _finalise_attr(cfg, log, net, va, dev, amp, extra=dict(best_epoch=best_ep, epochs_run=len(hist)))
+
+
+def cmd_report(cfg, log):
+    """re-score an existing attr.pt on val (AP, F1 vs physics prior), re-calibrate, pick the threshold. No training."""
+    dev = cfg.device if (cfg.device == "cpu" or torch.cuda.is_available()) else "cpu"
+    amp = dev.startswith("cuda")
+    va = _tensors(cfg.out_dir, "val", dev)
+    net = load_model(cfg, dev)
+    _finalise_attr(cfg, log, net, va, dev, amp)
 
 
 # ------------------------------------------------------------------ stage 2: MARL
@@ -406,7 +485,7 @@ def cmd_evaluate(cfg, log):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("stage", choices=["bank", "dataset", "train", "marl", "evaluate", "all"])
+    ap.add_argument("stage", choices=["bank", "dataset", "train", "report", "marl", "evaluate", "all"])
     ap.add_argument("--preset", default="quick")
     ap.add_argument("--set", action="append", default=[])
     args = ap.parse_args()
@@ -437,7 +516,7 @@ def main():
     for st in stages:
         t0 = time.time()
         log(f"=== stage {st} ===")
-        {"bank": cmd_bank, "dataset": cmd_dataset, "train": cmd_train, "marl": cmd_marl,
+        {"bank": cmd_bank, "dataset": cmd_dataset, "train": cmd_train, "report": cmd_report, "marl": cmd_marl,
          "evaluate": cmd_evaluate}[st](cfg, log)
         log(f"=== stage {st} finished in {time.time() - t0:.0f}s ===")
 

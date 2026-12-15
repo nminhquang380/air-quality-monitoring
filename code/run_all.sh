@@ -11,11 +11,18 @@
 #   WORKERS=n         processes for scenario/dataset generation (default: all cores minus 2 in full mode)
 #   SETS="a=b c=d"    extra config overrides, e.g. SETS="marl.episodes=500 chan.D_bits=1e6"
 #   STAGES="bank dataset train marl evaluate"   run only some stages (full/quick)
+#                     extra stage "report": re-score an existing attr.pt (AP vs physics prior) without training
+#   ./run_all.sh summary [mode]   only rebuild results/<mode>/summary.md from existing outputs
 #
-# Everything is logged to $OUT/run_all.log; the final tables are in $OUT/summary.csv
+# Everything is logged to $OUT/run_all.log; all results are collected in $OUT/summary.md (+ summary_all.csv),
+# the per-policy evaluation table is $OUT/summary.csv. Small result files are git-tracked (see .gitignore).
 set -euo pipefail
 cd "$(dirname "$0")"
 MODE="${1:-selftest}"
+if [[ "$MODE" == "summary" ]]; then
+  OUT="${OUT:-results/${2:-full}}"
+  python3 -m aqm.summary "$OUT"; exit 0
+fi
 OUT="${OUT:-results/$MODE}"
 mkdir -p "$OUT"
 LOG="$OUT/run_all.log"
@@ -52,7 +59,12 @@ run_pipeline () {   # $1 = preset
     if [[ "$st" == "bank" || "$st" == "dataset" ]]; then export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1; else unset OMP_NUM_THREADS MKL_NUM_THREADS; fi
     python3 -m aqm.pipeline "$st" --preset "$preset" --set out_dir="$OUT" --set workers="$workers" "${SETARGS[@]}" "$@"
   done
-  echo; echo "== summary ($OUT/summary.csv) =="; cat "$OUT/summary.csv" || true
+  summarize
+}
+
+summarize () {   # collects every result file that exists into $OUT/summary.md (+ summary_all.csv)
+  echo; echo "== summary ($OUT/summary.md) =="
+  python3 -m aqm.summary "$OUT" || echo "(summary failed; partial results are still in $OUT)"
 }
 
 case "$MODE" in
@@ -73,5 +85,5 @@ case "$MODE" in
     ;;
   quick) run_pipeline quick ;;
   full)  run_pipeline full ;;
-  *) echo "unknown mode $MODE (selftest | quick | full)"; exit 1 ;;
+  *) echo "unknown mode $MODE (selftest | quick | full | summary)"; exit 1 ;;
 esac
