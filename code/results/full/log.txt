@@ -123,3 +123,28 @@
 13:26:02 === stage train ===
 13:28:01 [attr] 120000 training samples, 12000 validation samples, device cuda, AMP True
 13:28:01 [attr] physics-prior-only reference on val: AP 0.077, precision 0.09 recall 0.19 (base rate of active candidates 0.048)
+13:40:36 === stage train ===
+13:42:18 [attr] 120000 training samples, 12000 validation samples, device cuda, AMP True
+13:42:18 [attr] physics-prior-only reference on val: AP 0.077, precision 0.09 recall 0.19 (base rate of active candidates 0.048)
+13:48:52 [attr] epoch 1/60 train 0.1262 val 0.1195 (focal 0.0213, strength 1.937) val AP 0.093 best-F1 0.138 *
+13:55:27 [attr] epoch 2/60 train 0.1158 val 0.1184 (focal 0.0212, strength 1.920) val AP 0.098 best-F1 0.138 *
+14:01:56 [attr] epoch 3/60 train 0.1135 val 0.1186 (focal 0.0211, strength 1.926) val AP 0.101 best-F1 0.143 *
+14:08:21 [attr] epoch 4/60 train 0.1106 val 0.1198 (focal 0.0210, strength 1.954) val AP 0.106 best-F1 0.146 *
+14:14:45 [attr] epoch 5/60 train 0.1068 val 0.1218 (focal 0.0209, strength 1.996) val AP 0.107 best-F1 0.147 *
+14:21:09 [attr] epoch 6/60 train 0.1017 val 0.1222 (focal 0.0209, strength 2.005) val AP 0.109 best-F1 0.146 *
+14:27:33 [attr] epoch 7/60 train 0.0960 val 0.1274 (focal 0.0208, strength 2.109) val AP 0.111 best-F1 0.145 *
+14:33:57 [attr] epoch 8/60 train 0.0894 val 0.1264 (focal 0.0212, strength 2.082) val AP 0.103 best-F1 0.137
+14:40:21 [attr] epoch 9/60 train 0.0831 val 0.1283 (focal 0.0213, strength 2.119) val AP 0.107 best-F1 0.138
+14:46:43 [attr] epoch 10/60 train 0.0776 val 0.1305 (focal 0.0212, strength 2.163) val AP 0.107 best-F1 0.139
+14:53:05 [attr] epoch 11/60 train 0.0729 val 0.1303 (focal 0.0218, strength 2.148) val AP 0.111 best-F1 0.145 *
+14:59:28 [attr] epoch 12/60 train 0.0691 val 0.1299 (focal 0.0220, strength 2.135) val AP 0.101 best-F1 0.134
+15:05:50 [attr] epoch 13/60 train 0.0658 val 0.1308 (focal 0.0225, strength 2.145) val AP 0.099 best-F1 0.133
+15:12:14 [attr] epoch 14/60 train 0.0628 val 0.1314 (focal 0.0234, strength 2.138) val AP 0.099 best-F1 0.131
+15:18:38 [attr] epoch 15/60 train 0.0601 val 0.1328 (focal 0.0244, strength 2.146) val AP 0.093 best-F1 0.125
+15:25:02 [attr] epoch 16/60 train 0.0577 val 0.1329 (focal 0.0258, strength 2.120) val AP 0.091 best-F1 0.126
+15:25:02 [attr] early stop: no validation improvement for 5 epochs
+15:25:15 [attr] temperature T = 0.168 (val NLL 0.4972 -> 0.2762)
+15:25:15 [attr] val AP: network 0.111 | physics prior 0.077 | chance 0.048
+15:25:15 [attr] val F1: network 0.145 (thr 0.388: prec 0.11 rec 0.20) | physics prior 0.118 (prec 0.09 rec 0.19)
+15:25:15 [attr] verdict: network BEATS the physics prior (AP ratio 1.44)
+15:25:15 === stage train finished in 6279s ===
