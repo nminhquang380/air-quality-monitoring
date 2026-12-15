@@ -184,7 +184,7 @@ def _detection(prob, pres, thr):
 
 def _avg_precision(score, y):
     """area under the precision-recall curve (step-wise AP); threshold-free, invariant to temperature."""
-    score, y = score.flatten().float(), y.flatten().float()
+    score, y = score.detach().flatten().float().cpu(), y.detach().flatten().float().cpu()
     order = torch.argsort(score, descending=True)
     y = y[order]
     tp = torch.cumsum(y, 0)
@@ -194,7 +194,7 @@ def _avg_precision(score, y):
 
 def _best_f1(prob, y):
     """threshold on the validation set that maximises F1 -> (thr, prec, rec, f1)."""
-    prob, y = prob.flatten().float(), y.flatten().float()
+    prob, y = prob.detach().flatten().float().cpu(), y.detach().flatten().float().cpu()
     order = torch.argsort(prob, descending=True)
     ps, ys = prob[order], y[order]
     tp = torch.cumsum(ys, 0)
