@@ -417,8 +417,20 @@ def main():
         with open(cfg_path, "w") as f:
             json.dump(to_dict(cfg), f, indent=1)
     else:
+        # the data stages fix domain / scenario / sensing / channel / model geometry: keep them from config.json.
+        # The training stage takes the optimisation and MARL settings from the current preset, so a code update
+        # (e.g. early stopping, episodes per update) applies without rebuilding the bank and dataset.
         saved = from_dict(json.load(open(cfg_path)))
+        if args.stage == "train":
+            fresh = cfg
+            for k in ("epochs", "patience", "weight_decay", "lr", "batch", "alpha_str", "focal_alpha",
+                      "alpha_sparse", "alpha_tv", "dropout", "d", "layers", "heads", "mc_passes", "det_thresh"):
+                setattr(saved.model, k, getattr(fresh.model, k))
+            saved.marl, saved.workers, saved.device = fresh.marl, fresh.workers, fresh.device
         cfg = apply_overrides(saved, args.set)
+        if args.stage == "train":
+            with open(cfg_path, "w") as f:
+                json.dump(to_dict(cfg), f, indent=1)
     torch.manual_seed(cfg.seed)
     log = _log(cfg)
     stages = ["bank", "dataset", "train", "marl", "evaluate"] if args.stage == "all" else [args.stage]
