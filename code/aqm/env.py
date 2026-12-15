@@ -221,7 +221,15 @@ class SwarmEnv:
                 R[:, w] = self.bank.rates[self.j][:, tau]
         presence = np.zeros(self.Nc, np.float32)
         presence[self.bank.active[self.j]] = 1.0
-        return dict(presence=presence, rates=R)
+        # observability of each candidate in this window (diagnostics only, not a model input): the largest
+        # single-reading SNR of its predicted contribution, from the same (measured-wind) operator as the prior
+        snr = np.zeros(self.Nc, np.float32)
+        sysw = self.window_system()
+        if sysw is not None:
+            A = sysw["A"].reshape(len(sysw["y"]), self.W, self.Nc)
+            contrib = np.einsum("rwk,kw->rk", A, R)
+            snr = (np.abs(contrib) / sysw["sig"][:, None]).max(0).astype(np.float32)
+        return dict(presence=presence, rates=R, snr=snr, t=np.int16(self.t))
 
     # ------------------------------------------------------------------ agent views
     def cand_grid_index(self, p):

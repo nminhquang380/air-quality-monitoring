@@ -57,6 +57,22 @@ def main(out):
                f"strength MAE (active, s_scale units) {a['strength_mae']:.3f}", ""]
         rows += [dict(section="attr", key=k, value=v) for k, v in a.items()]
 
+    dg_p = os.path.join(out, "diag_metrics.json")
+    if os.path.exists(dg_p):
+        g = json.load(open(dg_p))
+        md += ["## Observability diagnosis (validation, re-collected)", "",
+               f"Active sources seen by at least one delivered reading with SNR >= {g['snr_min']}: "
+               f"{g['frac_active_observable']:.2f} (median SNR {g['median_snr_active']:.2f})", "",
+               "| | AP network | AP prior | chance | F1 network | F1 prior |", "|---|---|---|---|---|---|",
+               *[f"| {k} | {g[k]['net_ap']:.3f} | {g[k]['prior_ap']:.3f} | {g[k]['chance']:.3f} | "
+                 f"{g[k]['net_f1']:.3f} | {g[k]['prior_f1']:.3f} |" for k in ("all", "observable_only")], ""]
+        bt = os.path.join(out, "diag_by_t.csv")
+        if os.path.exists(bt):
+            md += ["By mission step t:", "", _table(pd.read_csv(bt).round(3)), ""]
+        rows += [dict(section="diag", key=f"{k}_{kk}", value=v) for k in ("all", "observable_only")
+                 for kk, v in g[k].items()]
+        rows.append(dict(section="diag", key="frac_active_observable", value=g["frac_active_observable"]))
+
     for tag in ("comm", "nocomm"):
         r_p = os.path.join(out, f"returns_{tag}.csv")
         if os.path.exists(r_p):

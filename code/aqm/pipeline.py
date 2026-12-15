@@ -4,6 +4,7 @@
   python -m aqm.pipeline dataset  --preset quick      # supervised samples from randomized trajectories
   python -m aqm.pipeline train    --preset quick      # attribution model + temperature calibration
   python -m aqm.pipeline report   --preset quick      # re-score an existing attr.pt (AP vs physics prior), no training
+  python -m aqm.pipeline diagnose --preset quick      # AP on sources the readings actually saw (observability)
   python -m aqm.pipeline marl     --preset quick      # MAPPO (comm-aware and comm-agnostic)
   python -m aqm.pipeline evaluate --preset quick      # policies x scenarios -> metrics.csv, summary
   python -m aqm.pipeline all      --preset quick
@@ -104,14 +105,15 @@ def _save_shard(S, path):
     np.savez(path, **arr)
 
 
-def cmd_dataset(cfg, log, shard_size=4000):
+def cmd_dataset(cfg, log, shard_size=4000, splits=("train", "val"), tag=None):
     """Supervised samples from randomized trajectories, in parallel over scenarios
-    (cfg.workers processes), written as shards data_<split>_<k>.npz."""
+    (cfg.workers processes), written as shards data_<split>_<k>.npz (data_<tag>_<k>.npz if tag is given)."""
     from concurrent.futures import ProcessPoolExecutor
     import glob
     t0 = time.time()
-    for split in ("train", "val"):
-        for f in glob.glob(os.path.join(cfg.out_dir, f"data_{split}_*.npz")):
+    for split in splits:
+        name = tag or split
+        for f in glob.glob(os.path.join(cfg.out_dir, f"data_{name}_*.npz")):
             os.remove(f)
         bank_path = os.path.join(cfg.out_dir, f"bank_{split}.npz")
         nscen = len(np.load(bank_path)["seeds"])
@@ -126,13 +128,13 @@ def cmd_dataset(cfg, log, shard_size=4000):
         for n_done, res in enumerate(it, 1):
             buf += res
             if len(buf) >= shard_size:
-                _save_shard(buf, os.path.join(cfg.out_dir, f"data_{split}_{k}.npz"))
+                _save_shard(buf, os.path.join(cfg.out_dir, f"data_{name}_{k}.npz"))
                 total += len(buf)
                 buf, k = [], k + 1
             if n_done % max(1, len(jobs) // 10) == 0:
                 log(f"dataset {split}: {n_done}/{len(jobs)} scenarios")
         if buf:
-            _save_shard(buf, os.path.join(cfg.out_dir, f"data_{split}_{k}.npz"))
+            _save_shard(buf, os.path.join(cfg.out_dir, f"data_{name}_{k}.npz"))
             total += len(buf)
         if cfg.workers > 1:
             ex.shutdown()
@@ -329,6 +331,59 @@ def cmd_report(cfg, log):
     _finalise_attr(cfg, log, net, va, dev, amp)
 
 
+def cmd_diagnose(cfg, log, snr_min=2.0):
+    """Why is attribution AP low? Re-collect the validation scenarios with per-candidate observability (SNR of the
+    best single reading) and score network and physics prior (i) on all active sources and (ii) only on sources
+    that some delivered reading in the window actually saw. Writes diag_metrics.json and diag_by_t.csv."""
+    import glob
+    import pandas as pd
+    if not glob.glob(os.path.join(cfg.out_dir, "data_valdiag_*.npz")):
+        cmd_dataset(cfg, log, splits=("val",), tag="valdiag")
+    files = sorted(glob.glob(os.path.join(cfg.out_dir, "data_valdiag_*.npz")))
+    zs = [np.load(f) for f in files]
+    get = lambda k: np.concatenate([z[k] for z in zs])
+    dev = cfg.device if (cfg.device == "cpu" or torch.cuda.is_available()) else "cpu"
+    amp = dev.startswith("cuda")
+    data = [torch.as_tensor(get(k).astype(np.float16 if k in ("C", "V") else np.float32))
+            for k in ("C", "V", "wind", "prior", "presence", "rates")]
+    snr, tt = torch.as_tensor(get("snr")), get("t").astype(int)
+    net = load_model(cfg, dev)
+    lg, _, pres, _ = _predict(net, data, dev, 2 * cfg.model.batch, amp)
+    lg, pres = lg.float().cpu(), pres.cpu()
+    prob = torch.sigmoid(lg / float(net.temperature))
+    pscore = data[3].mean(-1)
+    obs = snr >= snr_min
+    keep = ~((pres > 0.5) & ~obs)                 # drop unobservable positives, keep every negative
+    neg_obs = float(obs[pres < 0.5].float().mean())
+
+    def scores(mask):
+        return dict(net_ap=_avg_precision(prob[mask], pres[mask]), prior_ap=_avg_precision(pscore[mask], pres[mask]),
+                    chance=float(pres[mask].mean()), net_f1=_best_f1(prob[mask], pres[mask])[3],
+                    prior_f1=_best_f1(pscore[mask], pres[mask])[3])
+    res = dict(snr_min=snr_min, n_samples=int(len(tt)),
+               frac_active_observable=float(obs[pres > 0.5].float().mean()),
+               frac_inactive_with_snr=neg_obs,
+               median_snr_active=float(snr[pres > 0.5].median()),
+               all={**scores(torch.ones_like(pres, dtype=torch.bool))},
+               observable_only={**scores(keep)})
+    rows = []
+    for t in np.unique(tt):
+        m = torch.as_tensor(tt == t)[:, None].expand_as(pres)
+        rows.append(dict(t=int(t), frac_active_observable=float(obs[m & (pres > 0.5)].float().mean()),
+                         net_ap=_avg_precision(prob[m], pres[m]), prior_ap=_avg_precision(pscore[m], pres[m]),
+                         net_ap_obs=_avg_precision(prob[m & keep], pres[m & keep]),
+                         prior_ap_obs=_avg_precision(pscore[m & keep], pres[m & keep])))
+    pd.DataFrame(rows).to_csv(os.path.join(cfg.out_dir, "diag_by_t.csv"), index=False)
+    with open(os.path.join(cfg.out_dir, "diag_metrics.json"), "w") as f:
+        json.dump(res, f, indent=1)
+    log(f"[diag] {res['n_samples']} val samples; active sources observable (SNR >= {snr_min}): "
+        f"{res['frac_active_observable']:.2f}; median SNR of active sources {res['median_snr_active']:.2f}")
+    for k in ("all", "observable_only"):
+        r = res[k]
+        log(f"[diag] {k:16s} AP network {r['net_ap']:.3f} | prior {r['prior_ap']:.3f} | chance {r['chance']:.3f};"
+            f" best F1 network {r['net_f1']:.3f} | prior {r['prior_f1']:.3f}")
+
+
 # ------------------------------------------------------------------ stage 2: MARL
 def cmd_marl(cfg, log):
     from .parallel import make_pool
@@ -485,7 +540,7 @@ def cmd_evaluate(cfg, log):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("stage", choices=["bank", "dataset", "train", "report", "marl", "evaluate", "all"])
+    ap.add_argument("stage", choices=["bank", "dataset", "train", "report", "diagnose", "marl", "evaluate", "all"])
     ap.add_argument("--preset", default="quick")
     ap.add_argument("--set", action="append", default=[])
     args = ap.parse_args()
@@ -516,7 +571,7 @@ def main():
     for st in stages:
         t0 = time.time()
         log(f"=== stage {st} ===")
-        {"bank": cmd_bank, "dataset": cmd_dataset, "train": cmd_train, "report": cmd_report, "marl": cmd_marl,
+        {"bank": cmd_bank, "dataset": cmd_dataset, "train": cmd_train, "report": cmd_report, "diagnose": cmd_diagnose, "marl": cmd_marl,
          "evaluate": cmd_evaluate}[st](cfg, log)
         log(f"=== stage {st} finished in {time.time() - t0:.0f}s ===")
 
