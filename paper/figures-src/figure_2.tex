@@ -1,0 +1,73 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{newtxtext,newtxmath}
+\usepackage{bm}
+\usetikzlibrary{arrows.meta,calc,fit,backgrounds,positioning}
+\tikzset{
+  >={Stealth[length=1.6mm]},
+  blk/.style={draw=black!70,rounded corners=2pt,align=center,inner sep=3pt,fill=white,line width=0.5pt,minimum height=0.9cm},
+  nn/.style={blk,fill=blue!10},
+  phy/.style={blk,fill=black!5,dashed},
+  pol/.style={blk,fill=green!12},
+  io/.style={align=center,inner sep=1pt},
+  arr/.style={->,line width=0.55pt},
+  loop/.style={->,line width=0.85pt},
+  trn/.style={->,line width=0.5pt,densely dashed,black!60},
+  panel/.style={draw=black!45,rounded corners=4pt,line width=0.5pt},
+  ptitle/.style={font=\footnotesize\bfseries,anchor=north west,inner sep=3pt},
+}
+\begin{document}
+\begin{tikzpicture}[font=\footnotesize]
+% ================= (a) attribution at the edge node =================
+\node[io]  (Y)    at (0,0)     {delivered\\readings\\$\mathcal{Y}_{1:t}$};
+\node[blk] (krig) at (1.65,0)   {Kriging\\$(\bar{\mathbf{C}}_t,\bar{\mathbf{V}}_t)$};
+\node[nn,minimum height=1.35cm] (enc) at (3.65,0) {Wind-conditioned\\self-attention\\encoder ($\times L$)};
+\node[nn,minimum height=1.35cm] (xat) at (6.0,0)  {Candidate\\cross-attention\\$\mathbf{h}_k$};
+\node[io]  (wind) at (3.65,1.45) {wind $\bar{\mathbf{u}}_t$};
+\node[io]  (cand) at (6.0,1.45)  {candidates $\mathcal{C}$, $\bm{\psi}_k$};
+\node[nn]  (loc)  at (8.2,1.2)  {Localization\\head: $\hat{m}_k$};
+\node[nn]  (str)  at (8.2,-1.2) {Strength\\head: $\hat{\mathbf{s}}_k$};
+\node[phy] (prior) at (6.0,-2.35) {Convex physics prior\\$\tilde{\mathbf{s}}_k$ from $\mathbf{G}_{\tau,\tau'}$};
+\node[io,anchor=west]  (S) at (9.7,1.2) {$\hat{\mathcal{S}}_t=\{\mathbf{x}_k:\hat{m}_k\ge\eta\}$};
+\node[blk,anchor=west] (unc) at (9.7,0) {MC dropout,\\temp.\ scaling\\$u_t(\mathbf{x}_k)=H(\bar{m}_k)$};
+\node[blk,anchor=west] (imp) at (9.7,-1.2) {Green's function\\impact $\hat{J}_k(t)$};
+% edges
+\draw[arr] (Y)--(krig);
+\draw[arr] (krig)--(enc);
+\draw[arr] (enc)--(xat);
+\draw[arr] (wind)--(enc);
+\draw[arr] (cand)--(xat);
+\coordinate (sp) at ($(xat.east)+(0.3,0)$);
+\draw[line width=0.55pt] (xat.east)--(sp);
+\draw[arr] (sp)|-(loc.west);
+\draw[arr] (sp)|-(str.west);
+\draw[arr] (loc)--(S);
+\coordinate (sp2) at ($(loc.east)+(0.2,0)$);
+\draw[arr] (sp2)|-(unc.west);
+\draw[arr] (str)--(imp);
+\draw[arr] (Y.south)|-(prior.west);
+\draw[arr] (prior.east)-|(str.south);
+\node[io,font=\scriptsize,anchor=west] at (8.25,-2.1) {$\mathrm{softplus}(\tilde{\mathbf{s}}_k+\mathbf{W}_{\mathrm{str}}\mathbf{h}_k)$};
+\begin{scope}[on background layer]
+\node[panel,fill=blue!2,fit=(Y)(cand)(S)(unc)(imp)(prior),inner xsep=6pt,inner ysep=6pt,yshift=5pt,minimum height=0pt] (PA) {};
+\end{scope}
+\node[ptitle] at (PA.north west) {(a) Attribution at the edge node};
+% ================= (b) acquisition on each UAV =================
+\node[pol,anchor=north west] (obs) at ($(PA.north east)+(1.05,-0.55)$) {Local observation $o_i^t$:\\$\mathbf{p}_i^t,\,u_t(\mathcal{B}(\mathbf{p}_i^t)),\,\{\mathbf{p}_j^t\}_{j\in\mathcal{N}_i^t},$\\$A_i(t),\,n_i^{\mathrm{buf}}(t),\,\bm{\rho}_i^t$};
+\node[pol,below=0.45cm of obs] (act) {Shared actor $\pi(a_i^t\,|\,o_i^t)$\\over mask $\mathcal{A}_i(t)$ $\to$ $\mathbf{p}_i^{t+1}$};
+\node[blk,below=0.45cm of act] (sense) {Reading $y_i(t)$ $\to$ buffer\\$\to$ uplink, rate $R_i(t)$};
+\draw[arr] (obs)--(act);
+\draw[arr] (act)--(sense);
+\node[phy,font=\scriptsize,anchor=west] (crit) at ($(act.east)+(0.25,0)$) {Centralized\\critic $V(\bm{\zeta}_t)$\\$r_t=\mathcal{U}_{t-1}-\mathcal{U}_t$};
+\node[io,font=\scriptsize,black!60,anchor=south] at (crit.north) {training only};
+\draw[trn] (crit)--(act);
+\begin{scope}[on background layer]
+\node[panel,fill=green!3,fit=(obs)(act)(sense)(crit),inner xsep=6pt,inner ysep=6pt,yshift=5pt] (PB) {};
+\end{scope}
+\node[ptitle] at (PB.north west) {(b) Acquisition on each UAV $i$};
+% ================= closed loop =================
+\coordinate (mid) at ($(PA.east)!0.5!(PB.west)$);
+\draw[loop] (unc.east) -- node[above,io,font=\scriptsize,pos=0.5]{$u_t(\cdot)$} (unc.east -| mid) |- (obs.west);
+\draw[loop] (sense.south) |- ($(PA.south)+(0,-0.3)$) -| ($(Y.west)+(-0.35,0)$) -- (Y.west);
+\node[io,font=\scriptsize,anchor=north] at ($(PA.south)+(2.5,-0.32)$) {readings delivered over the cellular uplink};
+\end{tikzpicture}
+\end{document}

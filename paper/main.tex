@@ -175,11 +175,8 @@ We consider an urban district occupying a horizontal domain $\Omega_h\subset\mat
 
 \begin{figure}
     \centering
-    \includegraphics[width=0.95\linewidth]{figure_1.png}
-    % [TODO: redraw Fig. 1 as a 3D sketch: ground-level sources, plume rising
-    %  with vertical spread sigma_z, UAVs at different flight levels above the
-    %  canopy, ground-level reference stations.]
-    \caption{Schematic of the pollutant field model. Each source injects pollutant near the ground that is advected downwind, spread horizontally and vertically by turbulent diffusion, and deposited at the ground; the observed field at each flight level is the superposition of these plumes together with background pollution transported into the domain.}
+    \includegraphics[width=\linewidth]{figure_1.pdf}
+    \caption{System model. Ground-level sources inject PM$_{2.5}$, which the wind advects downwind, vertical turbulent diffusion ($\sigma_z$) lifts toward the sensing band, and dry deposition removes at the ground, on top of a background inflow. UAVs in the sensing band and ground reference stations sample the field, and each UAV forwards its readings to the edge node over a cellular uplink whose LoS state is set by the buildings. The impact on the region $\mathcal{R}$ is evaluated at breathing height $z_{\mathrm{br}}$.}
     \label{fig:pollutant-field}
 \end{figure}
 
@@ -339,8 +336,8 @@ This section develops the framework, which consists of two components. We first 
 
 \begin{figure*}
     \centering
-    \includegraphics[width=0.85\linewidth]{figure_2.png}
-    \caption{Overview of the attribution-driven cooperative sensing framework. Left side is the attribution model, where a shared wind-conditioned encoder feeds a localization head, which recovers the active source set and its uncertainty, and a strength head, which corrects a physics-based estimate to recover source strengths and impacts. While right is cooperative acquisition, where each UAV observes the uncertainty field locally and executes a decentralized policy trained to reduce it, yielding new waypoints that restart the cycle on the left.}
+    \includegraphics[width=\textwidth]{figure_2.pdf}
+    \caption{Attribution-driven cooperative sensing framework. (a) At the edge node, the delivered readings are interpolated by Kriging and encoded by a wind-conditioned attention encoder. Candidate cross-attention feeds a localization head, whose calibrated output gives the active set $\hat{\mathcal{S}}_t$ and the uncertainty field $u_t(\cdot)$, and a strength head, which corrects the convex physics prior to give the strengths $\hat{\mathbf{s}}_k$ and, through the Green's function, the regional impacts $\hat{J}_k$. (b) Each UAV maps its local observation to its next waypoint with a shared actor, trained by MAPPO with a centralized critic and the reward $\mathcal{U}_{t-1}-\mathcal{U}_t$, and forwards its readings over the cellular uplink, which closes the loop.}
     \label{fig:overview}
 \end{figure*}
 The framework operates as a repeating acquisition and inference cycle over the mission horizon. At each step the swarm acquires measurements, a fixed interpolation forms the input field and variance of Eq.~\eqref{eq:interp}, the attribution model estimates the active sources and their impacts, and the resulting uncertainty over the source support directs the swarm toward the measurements that most improve the estimate at the next step. Fig.~\ref{fig:overview} illustrates the two components of this cycle: the attribution model (left), detailed in Sections~\ref{sec:attribution} and~\ref{sec:uncertainty}, and the cooperative acquisition policy it drives (right), detailed in Section~\ref{sec:acquisition}.
