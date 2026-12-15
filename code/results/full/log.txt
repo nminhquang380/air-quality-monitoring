@@ -1,0 +1,125 @@
+19:02:33 === stage bank ===
+19:10:08 bank train: 2000 scenarios
+19:10:57 bank val: 200 scenarios
+19:11:24 bank test: 100 scenarios
+19:11:24 banks done in 531s
+19:11:24 === stage bank finished in 531s ===
+19:11:26 === stage dataset ===
+19:30:20 dataset train: 200/2000 scenarios
+19:45:37 dataset train: 400/2000 scenarios
+20:01:57 dataset train: 600/2000 scenarios
+20:17:15 dataset train: 800/2000 scenarios
+20:21:28 dataset train: 1000/2000 scenarios
+20:35:48 dataset train: 1200/2000 scenarios
+20:51:35 dataset train: 1400/2000 scenarios
+21:07:23 dataset train: 1600/2000 scenarios
+21:20:45 dataset train: 1800/2000 scenarios
+21:24:44 dataset train: 2000/2000 scenarios
+21:24:55 dataset train: 120000 samples
+21:29:20 dataset val: 20/200 scenarios
+21:29:20 dataset val: 40/200 scenarios
+21:29:23 dataset val: 60/200 scenarios
+21:33:26 dataset val: 80/200 scenarios
+21:33:28 dataset val: 100/200 scenarios
+21:33:33 dataset val: 120/200 scenarios
+21:37:19 dataset val: 140/200 scenarios
+21:37:31 dataset val: 160/200 scenarios
+21:37:36 dataset val: 180/200 scenarios
+21:39:20 dataset val: 200/200 scenarios
+21:39:26 dataset val: 12000 samples
+21:39:26 dataset done in 8880s
+21:39:26 === stage dataset finished in 8880s ===
+21:39:46 === stage train ===
+21:44:42 [attr] 120000 training samples, 12000 validation samples, device cuda
+21:53:47 [attr] epoch 1/60 train 0.1262 val 0.1197 (focal 0.0214, strength 1.940) val prec 0.19 rec 0.07
+22:03:05 [attr] epoch 2/60 train 0.1161 val 0.1188 (focal 0.0214, strength 1.924) val prec 0.21 rec 0.07
+22:12:16 [attr] epoch 3/60 train 0.1145 val 0.1199 (focal 0.0213, strength 1.947) val prec 0.18 rec 0.09
+22:21:39 [attr] epoch 4/60 train 0.1124 val 0.1216 (focal 0.0213, strength 1.983) val prec 0.21 rec 0.08
+22:30:51 [attr] epoch 5/60 train 0.1090 val 0.1223 (focal 0.0213, strength 1.995) val prec 0.22 rec 0.07
+22:40:16 [attr] epoch 6/60 train 0.1041 val 0.1244 (focal 0.0212, strength 2.041) val prec 0.20 rec 0.08
+22:49:51 [attr] epoch 7/60 train 0.0981 val 0.1255 (focal 0.0212, strength 2.062) val prec 0.19 rec 0.09
+22:59:07 [attr] epoch 8/60 train 0.0912 val 0.1283 (focal 0.0215, strength 2.112) val prec 0.16 rec 0.08
+23:07:55 [attr] epoch 9/60 train 0.0842 val 0.1315 (focal 0.0218, strength 2.172) val prec 0.15 rec 0.09
+23:16:41 [attr] epoch 10/60 train 0.0778 val 0.1326 (focal 0.0218, strength 2.192) val prec 0.12 rec 0.12
+23:25:36 [attr] epoch 11/60 train 0.0725 val 0.1336 (focal 0.0227, strength 2.195) val prec 0.11 rec 0.12
+23:34:59 [attr] epoch 12/60 train 0.0681 val 0.1319 (focal 0.0227, strength 2.162) val prec 0.09 rec 0.15
+23:44:24 [attr] epoch 13/60 train 0.0644 val 0.1369 (focal 0.0236, strength 2.242) val prec 0.08 rec 0.16
+23:53:51 [attr] epoch 14/60 train 0.0612 val 0.1350 (focal 0.0243, strength 2.191) val prec 0.09 rec 0.18
+00:03:18 [attr] epoch 15/60 train 0.0583 val 0.1375 (focal 0.0262, strength 2.206) val prec 0.09 rec 0.19
+00:12:45 [attr] epoch 16/60 train 0.0555 val 0.1373 (focal 0.0278, strength 2.168) val prec 0.08 rec 0.20
+00:22:09 [attr] epoch 17/60 train 0.0531 val 0.1394 (focal 0.0297, strength 2.173) val prec 0.08 rec 0.18
+00:31:14 [attr] epoch 18/60 train 0.0509 val 0.1412 (focal 0.0326, strength 2.152) val prec 0.08 rec 0.20
+00:40:16 [attr] epoch 19/60 train 0.0488 val 0.1416 (focal 0.0343, strength 2.127) val prec 0.08 rec 0.18
+00:49:15 [attr] epoch 20/60 train 0.0469 val 0.1477 (focal 0.0385, strength 2.167) val prec 0.08 rec 0.18
+00:58:17 [attr] epoch 21/60 train 0.0452 val 0.1493 (focal 0.0418, strength 2.134) val prec 0.08 rec 0.19
+01:07:17 [attr] epoch 22/60 train 0.0437 val 0.1555 (focal 0.0459, strength 2.175) val prec 0.08 rec 0.18
+01:16:17 [attr] epoch 23/60 train 0.0423 val 0.1560 (focal 0.0474, strength 2.157) val prec 0.08 rec 0.19
+01:25:15 [attr] epoch 24/60 train 0.0409 val 0.1578 (focal 0.0493, strength 2.154) val prec 0.08 rec 0.19
+01:34:10 [attr] epoch 25/60 train 0.0397 val 0.1613 (focal 0.0538, strength 2.134) val prec 0.07 rec 0.18
+01:43:04 [attr] epoch 26/60 train 0.0387 val 0.1677 (focal 0.0580, strength 2.178) val prec 0.08 rec 0.19
+01:52:02 [attr] epoch 27/60 train 0.0377 val 0.1689 (focal 0.0603, strength 2.158) val prec 0.08 rec 0.18
+02:00:58 [attr] epoch 28/60 train 0.0367 val 0.1719 (focal 0.0646, strength 2.133) val prec 0.08 rec 0.18
+02:09:51 [attr] epoch 29/60 train 0.0359 val 0.1774 (focal 0.0695, strength 2.144) val prec 0.08 rec 0.16
+02:18:44 [attr] epoch 30/60 train 0.0351 val 0.1791 (focal 0.0713, strength 2.142) val prec 0.07 rec 0.16
+02:27:37 [attr] epoch 31/60 train 0.0343 val 0.1834 (focal 0.0752, strength 2.152) val prec 0.08 rec 0.16
+02:36:39 [attr] epoch 32/60 train 0.0336 val 0.1873 (focal 0.0797, strength 2.140) val prec 0.08 rec 0.15
+02:45:51 [attr] epoch 33/60 train 0.0330 val 0.1853 (focal 0.0792, strength 2.109) val prec 0.07 rec 0.15
+02:55:04 [attr] epoch 34/60 train 0.0324 val 0.1944 (focal 0.0865, strength 2.147) val prec 0.08 rec 0.15
+03:04:15 [attr] epoch 35/60 train 0.0318 val 0.1958 (focal 0.0878, strength 2.148) val prec 0.07 rec 0.15
+03:13:27 [attr] epoch 36/60 train 0.0313 val 0.1969 (focal 0.0898, strength 2.130) val prec 0.07 rec 0.14
+03:22:38 [attr] epoch 37/60 train 0.0307 val 0.1989 (focal 0.0901, strength 2.164) val prec 0.07 rec 0.15
+03:31:50 [attr] epoch 38/60 train 0.0303 val 0.2046 (focal 0.0968, strength 2.144) val prec 0.08 rec 0.16
+03:41:02 [attr] epoch 39/60 train 0.0298 val 0.2057 (focal 0.0975, strength 2.154) val prec 0.08 rec 0.15
+03:50:14 [attr] epoch 40/60 train 0.0294 val 0.2082 (focal 0.1000, strength 2.151) val prec 0.08 rec 0.15
+03:59:28 [attr] epoch 41/60 train 0.0290 val 0.2093 (focal 0.1006, strength 2.161) val prec 0.08 rec 0.14
+04:08:40 [attr] epoch 42/60 train 0.0286 val 0.2165 (focal 0.1092, strength 2.134) val prec 0.07 rec 0.13
+04:17:53 [attr] epoch 43/60 train 0.0282 val 0.2204 (focal 0.1110, strength 2.177) val prec 0.08 rec 0.13
+04:27:05 [attr] epoch 44/60 train 0.0279 val 0.2187 (focal 0.1111, strength 2.143) val prec 0.08 rec 0.13
+04:36:17 [attr] epoch 45/60 train 0.0275 val 0.2250 (focal 0.1160, strength 2.169) val prec 0.08 rec 0.12
+04:45:27 [attr] epoch 46/60 train 0.0272 val 0.2311 (focal 0.1220, strength 2.174) val prec 0.08 rec 0.11
+04:54:36 [attr] epoch 47/60 train 0.0269 val 0.2306 (focal 0.1213, strength 2.176) val prec 0.07 rec 0.12
+05:03:44 [attr] epoch 48/60 train 0.0266 val 0.2284 (focal 0.1189, strength 2.180) val prec 0.07 rec 0.13
+05:12:50 [attr] epoch 49/60 train 0.0263 val 0.2346 (focal 0.1245, strength 2.192) val prec 0.07 rec 0.12
+05:21:57 [attr] epoch 50/60 train 0.0260 val 0.2386 (focal 0.1304, strength 2.156) val prec 0.07 rec 0.11
+05:31:04 [attr] epoch 51/60 train 0.0258 val 0.2382 (focal 0.1285, strength 2.185) val prec 0.08 rec 0.13
+05:40:09 [attr] epoch 52/60 train 0.0256 val 0.2403 (focal 0.1313, strength 2.170) val prec 0.07 rec 0.13
+05:49:16 [attr] epoch 53/60 train 0.0253 val 0.2414 (focal 0.1327, strength 2.163) val prec 0.07 rec 0.12
+05:58:22 [attr] epoch 54/60 train 0.0250 val 0.2453 (focal 0.1366, strength 2.165) val prec 0.07 rec 0.11
+06:07:30 [attr] epoch 55/60 train 0.0247 val 0.2433 (focal 0.1349, strength 2.161) val prec 0.08 rec 0.12
+06:16:36 [attr] epoch 56/60 train 0.0246 val 0.2510 (focal 0.1403, strength 2.205) val prec 0.07 rec 0.12
+06:25:43 [attr] epoch 57/60 train 0.0244 val 0.2546 (focal 0.1446, strength 2.193) val prec 0.08 rec 0.11
+06:34:49 [attr] epoch 58/60 train 0.0241 val 0.2544 (focal 0.1439, strength 2.202) val prec 0.07 rec 0.11
+06:43:55 [attr] epoch 59/60 train 0.0239 val 0.2570 (focal 0.1479, strength 2.174) val prec 0.08 rec 0.12
+06:53:01 [attr] epoch 60/60 train 0.0237 val 0.2535 (focal 0.1429, strength 2.205) val prec 0.08 rec 0.12
+06:53:21 [attr] temperature T = 0.000
+06:53:21 === stage train finished in 33215s ===
+06:53:29 === stage marl ===
+07:30:26 [mappo-comm] episodes 16/3000 mean return (last 16) -0.297
+08:02:31 [mappo-comm] episodes 32/3000 mean return (last 16) -0.444
+08:39:12 [mappo-comm] episodes 48/3000 mean return (last 16) -0.121
+09:13:05 [mappo-comm] episodes 64/3000 mean return (last 16) -0.363
+09:49:38 [mappo-comm] episodes 80/3000 mean return (last 16) -0.492
+10:23:05 [mappo-comm] episodes 96/3000 mean return (last 16) -0.328
+11:01:12 [mappo-comm] episodes 112/3000 mean return (last 16) -0.536
+11:13:24 === stage train ===
+11:15:59 [attr] 120000 training samples, 12000 validation samples, device cuda, AMP True
+11:15:59 [attr] physics-prior-only reference on val: precision 0.09 recall 0.19 (base rate of active candidates 0.048)
+11:22:35 [attr] epoch 1/60 train 0.1262 val 0.1195 (focal 0.0213, strength 1.937) val prec 0.19 rec 0.08 *
+11:29:04 [attr] epoch 2/60 train 0.1158 val 0.1184 (focal 0.0212, strength 1.920) val prec 0.21 rec 0.08 *
+11:35:27 [attr] epoch 3/60 train 0.1135 val 0.1186 (focal 0.0211, strength 1.926) val prec 0.20 rec 0.09
+11:41:51 [attr] epoch 4/60 train 0.1106 val 0.1198 (focal 0.0210, strength 1.954) val prec 0.20 rec 0.10
+11:48:14 [attr] epoch 5/60 train 0.1068 val 0.1218 (focal 0.0209, strength 1.996) val prec 0.22 rec 0.08
+11:54:37 [attr] epoch 6/60 train 0.1017 val 0.1222 (focal 0.0209, strength 2.005) val prec 0.21 rec 0.10
+12:01:00 [attr] epoch 7/60 train 0.0960 val 0.1274 (focal 0.0208, strength 2.109) val prec 0.17 rec 0.12
+12:01:00 [attr] early stop: no validation improvement for 5 epochs
+12:01:13 [attr] temperature T = 0.133 (val NLL 0.5403 -> 0.2190); calibrated val prec 0.21 rec 0.08
+12:01:13 === stage train finished in 2869s ===
+13:25:19 === stage report ===
+13:25:46 [attr] temperature T = 0.133 (val NLL 0.5403 -> 0.2190)
+13:25:46 [attr] val AP: network 0.098 | physics prior 0.077 | chance 0.048
+13:25:46 [attr] val F1: network 0.138 (thr 0.203: prec 0.13 rec 0.15) | physics prior 0.118 (prec 0.09 rec 0.19)
+13:25:46 [attr] verdict: network BEATS the physics prior (AP ratio 1.27)
+13:25:46 === stage report finished in 27s ===
+13:26:02 === stage train ===
+13:28:01 [attr] 120000 training samples, 12000 validation samples, device cuda, AMP True
+13:28:01 [attr] physics-prior-only reference on val: AP 0.077, precision 0.09 recall 0.19 (base rate of active candidates 0.048)

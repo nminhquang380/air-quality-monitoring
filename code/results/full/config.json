@@ -1,0 +1,149 @@
+{
+ "name": "full",
+ "seed": 0,
+ "out_dir": "results/full",
+ "n_train_scen": 2000,
+ "n_val_scen": 200,
+ "n_test_scen": 100,
+ "traj_per_scen": 4,
+ "workers": 62,
+ "device": "cuda",
+ "domain": {
+  "Lx": 2000.0,
+  "Ly": 2000.0,
+  "zmix": 300.0,
+  "nx": 40,
+  "nz_fv": 20,
+  "flight_levels": [
+   30.0,
+   50.0,
+   70.0,
+   90.0,
+   110.0
+  ],
+  "z_station": 3.0,
+  "n_cand_side": 8,
+  "cand_margin": 250.0,
+  "cand_height": 3.0,
+  "lattice_n": 40
+ },
+ "scen": {
+  "K_min": 1,
+  "K_max": 5,
+  "rate_min": 200000.0,
+  "rate_max": 1000000.0,
+  "diurnal_amp": 0.3,
+  "wind_mean_min": 2.5,
+  "wind_mean_max": 6.0,
+  "wind_dir_rw_deg": 3.0,
+  "bg_min": 5.0,
+  "bg_max": 12.0,
+  "dt": 60.0,
+  "T": 30,
+  "spinup": 10,
+  "v_d": 0.002,
+  "u_star": 0.4,
+  "Kh": 15.0
+ },
+ "sens": {
+  "N": 6,
+  "speed": 5.0,
+  "reads_per_step": 3,
+  "Ta": 10.0,
+  "stations": [
+   [
+    400.0,
+    400.0
+   ],
+   [
+    1600.0,
+    1000.0
+   ],
+   [
+    900.0,
+    1650.0
+   ]
+  ],
+  "sigma_st": 1.0,
+  "a0": 1.4,
+  "a_rh": 0.5,
+  "sigma0": 2.0,
+  "kappa": 0.1,
+  "sigma_b": 0.05,
+  "b_init_std": 1.0,
+  "gain_err_std": 0.05,
+  "rh": 60.0,
+  "dh": 30.0
+ },
+ "chan": {
+  "enabled": true,
+  "bs_xy": [
+   [
+    500.0,
+    500.0
+   ],
+   [
+    1500.0,
+    500.0
+   ],
+   [
+    1000.0,
+    1500.0
+   ]
+  ],
+  "h_bs": 25.0,
+  "map_alpha": 0.3,
+  "map_beta": 500.0,
+  "map_gamma": 15.0,
+  "bs_keepout": 30.0,
+  "clearance": 5.0,
+  "eta_los_db": 1.0,
+  "eta_nlos_db": 20.0,
+  "shadow_los_db": 2.0,
+  "shadow_nlos_db": 6.0,
+  "fc_hz": 2000000000.0,
+  "P_u_dbm": 23.0,
+  "noise_dbm": -110.0,
+  "B_u_hz": 180000.0,
+  "D_bits": 500000.0,
+  "tx_time": 1.0
+ },
+ "model": {
+  "patch": 5,
+  "d": 128,
+  "layers": 4,
+  "heads": 8,
+  "dropout": 0.1,
+  "mc_passes": 10,
+  "window": 10,
+  "prior": "fista",
+  "mu_prior": 0.3,
+  "s_scale": 100000.0,
+  "epochs": 60,
+  "patience": 5,
+  "weight_decay": 0.05,
+  "lr": 0.0003,
+  "batch": 64,
+  "alpha_str": 0.05,
+  "focal_alpha": 0.9,
+  "alpha_sparse": 0.001,
+  "alpha_tv": 0.001,
+  "det_thresh": 0.5
+ },
+ "marl": {
+  "episodes": 3000,
+  "episodes_per_update": 48,
+  "ppo_epochs": 8,
+  "clip": 0.2,
+  "lr_actor": 0.0003,
+  "lr_critic": 0.001,
+  "gamma": 1.0,
+  "gae_lambda": 0.95,
+  "entropy_coef": 0.01,
+  "hidden": 256,
+  "local_view": 5,
+  "d_min": 50.0,
+  "d_comm": 800.0,
+  "comm_aware": true
+ }
+}
