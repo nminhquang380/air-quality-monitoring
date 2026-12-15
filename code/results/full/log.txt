@@ -148,3 +148,20 @@
 15:25:15 [attr] val F1: network 0.145 (thr 0.388: prec 0.11 rec 0.20) | physics prior 0.118 (prec 0.09 rec 0.19)
 15:25:15 [attr] verdict: network BEATS the physics prior (AP ratio 1.44)
 15:25:15 === stage train finished in 6279s ===
+15:41:02 === stage diagnose ===
+16:03:13 dataset val: 20/200 scenarios
+16:03:13 dataset val: 40/200 scenarios
+16:03:13 dataset val: 60/200 scenarios
+16:21:41 dataset val: 80/200 scenarios
+16:23:05 dataset val: 100/200 scenarios
+16:24:17 dataset val: 120/200 scenarios
+16:38:41 dataset val: 140/200 scenarios
+16:43:09 dataset val: 160/200 scenarios
+16:43:22 dataset val: 180/200 scenarios
+16:45:32 dataset val: 200/200 scenarios
+16:45:37 dataset val: 12000 samples
+16:45:37 dataset done in 3875s
+16:46:04 [diag] 12000 val samples; active sources observable (SNR >= 2.0): 0.30; median SNR of active sources 0.76
+16:46:04 [diag] all              AP network 0.111 | prior 0.077 | chance 0.048; best F1 network 0.145 | prior 0.124
+16:46:04 [diag] observable_only  AP network 0.151 | prior 0.105 | chance 0.015; best F1 network 0.215 | prior 0.186
+16:46:04 === stage diagnose finished in 3902s ===

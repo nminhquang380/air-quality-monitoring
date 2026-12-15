@@ -40,6 +40,36 @@
 
 Temperature T = 0.168, val NLL 0.4972 -> 0.2762; strength MAE (active, s_scale units) 2.148
 
+## Observability diagnosis (validation, re-collected)
+
+Active sources seen by at least one delivered reading with SNR >= 2.0: 0.30 (median SNR 0.76)
+
+| | AP network | AP prior | chance | F1 network | F1 prior |
+|---|---|---|---|---|---|
+| all | 0.111 | 0.077 | 0.048 | 0.145 | 0.124 |
+| observable_only | 0.151 | 0.105 | 0.015 | 0.215 | 0.186 |
+
+By mission step t:
+
+```
+ t  frac_active_observable  net_ap  prior_ap  net_ap_obs  prior_ap_obs
+ 2                   0.090   0.093     0.063       0.248         0.135
+ 4                   0.188   0.106     0.066       0.178         0.098
+ 6                   0.250   0.110     0.071       0.165         0.095
+ 8                   0.302   0.115     0.075       0.154         0.096
+10                   0.346   0.116     0.078       0.147         0.098
+12                   0.338   0.118     0.081       0.153         0.105
+14                   0.340   0.123     0.085       0.167         0.116
+16                   0.340   0.117     0.083       0.161         0.112
+18                   0.335   0.112     0.082       0.154         0.109
+20                   0.329   0.113     0.081       0.156         0.111
+22                   0.330   0.111     0.081       0.145         0.108
+24                   0.331   0.108     0.082       0.129         0.103
+26                   0.327   0.109     0.083       0.138         0.110
+28                   0.322   0.111     0.084       0.146         0.121
+30                   0.321   0.110     0.083       0.146         0.118
+```
+
 ## Stage timings (latest runs)
 
 - 19:11:24 === stage bank finished in 531s ===
@@ -48,4 +78,5 @@ Temperature T = 0.168, val NLL 0.4972 -> 0.2762; strength MAE (active, s_scale u
 - 12:01:13 === stage train finished in 2869s ===
 - 13:25:46 === stage report finished in 27s ===
 - 15:25:15 === stage train finished in 6279s ===
+- 16:46:04 === stage diagnose finished in 3902s ===
 
