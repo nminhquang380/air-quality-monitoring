@@ -1,0 +1,14 @@
+Iteration 3 is ready to run, and `bash agent/smoke.sh` passes (10 tests plus the tiny end-to-end run). I haven't measured whether it improves `ap_all`; that comes from the loop's run.
+
+**Hypothesis (H2, memory):** presence is static over the mission, but the physics prior only used readings from the last 10 frames. Earlier evidence was thrown away. Iteration 2 left the model at AP 0.144 even on observable sources.
+
+**Change:**
+- **`aqm/env.py`:** `features()` now fits the FISTA group-sparse prior over a history of `prior_span × window` = 20 frames. It passes only the last 10 columns to the network, so shapes and the labels are unchanged. The group lasso couples frames per candidate, so older readings now count. `window_system` and `_window` take an optional `span` argument.
+- **`aqm/config.py`:** new field `model.prior_span`, default 2.
+- **Rules:** the prior uses only delivered readings and measured wind, so there is no leakage and no inverse crime.
+
+**Stages to re-run:** `bank dataset train diagnose`. The prior is stored in the dataset, so it has to be regenerated. It will take longer than before because operator rows are now needed over 20 frames.
+
+**Expected effect:** `ap_prior` and `ap_all` rise, especially at later `t`, and `ap_obs` moves toward 0.2. If the gain is small, I'd try H3 next (adjoint back-projection feature or reading tokens).
+
+I also added the iteration 3 entry, including the `PAPER IMPACT:` line, to `agent/experiments.md`, and wrote the stages to `agent/next_stages.txt`.

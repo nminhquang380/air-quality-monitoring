@@ -17,3 +17,11 @@ Expected effect: frac_observable 0.32 -> 0.6+, ap_obs and ap_all rise substantia
 PAPER IMPACT: system model must give source emission rates of 1-5 g/s (instead of 0.2-1 g/s) and strength normalisation 5e5 ug/s.
 Result: ap_all 0.120, ap_prior_all 0.091, ratio_vs_prior 1.321, ap_obs 0.144, ap_prior_obs 0.117, frac_observable 0.586, f1_all 0.191, gate_passed False
 
+## Iteration 3: memory in the physics prior (H2)
+Hypothesis: presence is static over the mission, but the prior (the strongest candidate feature) only uses readings from the last 10 frames; earlier evidence is discarded. Pooling evidence over time should help.
+Change: env.features() fits the FISTA group-sparse prior over a history of model.prior_span x window = 20 frames (new config field, default 2) and passes the last 10 columns (same shape (Nc, W)) to the network. The group lasso couples frames per candidate, so older readings contribute. Kriging frames, window and labels are unchanged; only delivered readings and measured wind are used (no leakage). Dataset must be regenerated (prior is stored in it); it will take longer because operator rows over 20 frames are needed.
+Expected effect: ap_prior and ap_all rise, especially at later t; ap_obs towards 0.2. If the gain is small, next try H3 (adjoint back-projection feature or reading tokens).
+PAPER IMPACT: Algorithm 1 prior step should invert over a sliding history of 2 x L_w frames and output the last L_w frames.
+
+Result: ap_all 0.122, ap_prior_all 0.097, ratio_vs_prior 1.264, ap_obs 0.144, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.195, gate_passed False
+

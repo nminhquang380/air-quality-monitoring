@@ -140,9 +140,9 @@ class SwarmEnv:
         return self.t >= self.T
 
     # ------------------------------------------------------------------ inputs
-    def _window(self):
+    def _window(self, span=None):
         t_end = self.t - 1                         # last completed frame
-        taus = list(range(t_end - self.W + 1, t_end + 1))
+        taus = list(range(t_end - (span or self.W) + 1, t_end + 1))
         return taus
 
     def _row(self, rd, tau_e, true=False):
@@ -156,9 +156,10 @@ class SwarmEnv:
             self._rows[key] = v
         return self._rows[key]
 
-    def window_system(self, true_wind=False):
-        """Stacked operator, readings and indices for the current window (delivered only)."""
-        taus = self._window()
+    def window_system(self, true_wind=False, span=None):
+        """Stacked operator, readings and indices for the current window (delivered only);
+        `span` > W extends it into the past (history for the physics prior)."""
+        taus = self._window(span)
         lo = taus[0]
         rds = [r for r in self.delivered if lo <= r["step"] <= taus[-1]]
         if not rds:
@@ -203,14 +204,18 @@ class SwarmEnv:
         ws, wd = self.wind_meas
         sl = slice(max(k0 - self.W + 1, 0), k0 + 1)
         u = np.array([np.mean(ws[sl] * np.cos(wd[sl])), np.mean(ws[sl] * np.sin(wd[sl]))], np.float32)
-        sysw = self.window_system()
+        # memory (H2): the prior is fitted over a history of `prior_span` x window frames, so the
+        # group-sparse coupling across frames pools evidence from readings older than the model window;
+        # only the columns of the last W frames are passed on
+        H = self.W * max(int(c.model.prior_span), 1)
+        sysw = self.window_system(span=H)
         kind = prior_kind or c.model.prior
         if sysw is None:
             prior = np.zeros((self.Nc, self.W))
         else:
             prior = physics_prior(kind, sysw["A"], sysw["y"], sysw["sig"], sysw["otau"], sysw["ouav"],
-                                  sysw["Phi"], self.Nc, self.W, c.sens.N, mu=c.model.mu_prior,
-                                  s_scale=c.model.s_scale, sigma_b=c.sens.sigma_b, b0_std=c.sens.b_init_std)
+                                  sysw["Phi"], self.Nc, H, c.sens.N, mu=c.model.mu_prior,
+                                  s_scale=c.model.s_scale, sigma_b=c.sens.sigma_b, b0_std=c.sens.b_init_std)[:, -self.W:]
         return dict(C=C, V=V, wind=u, prior=prior.astype(np.float32))
 
     def targets(self):

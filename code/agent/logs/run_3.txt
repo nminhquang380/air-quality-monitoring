@@ -1,0 +1,142 @@
+== run_all.sh dev  (Wed 16 Dec 2026 13:48:13 AEDT) ==
+python 3.11.18 | torch 2.15.0+cu132 | cuda True | gpus 4
+13:48:16 === stage bank ===
+13:49:49 bank train: 400 scenarios
+13:50:05 bank val: 60 scenarios
+13:50:17 bank test: 40 scenarios
+13:50:17 banks done in 121s
+13:50:17 === stage bank finished in 121s ===
+13:50:19 === stage dataset ===
+13:58:49 dataset train: 40/400 scenarios
+14:06:37 dataset train: 80/400 scenarios
+14:06:50 dataset train: 120/400 scenarios
+14:14:36 dataset train: 160/400 scenarios
+14:21:46 dataset train: 200/400 scenarios
+14:22:43 dataset train: 240/400 scenarios
+14:29:30 dataset train: 280/400 scenarios
+14:36:15 dataset train: 320/400 scenarios
+14:37:24 dataset train: 360/400 scenarios
+14:40:53 dataset train: 400/400 scenarios
+14:40:58 dataset train: 24000 samples
+14:48:18 dataset val: 6/60 scenarios
+14:48:22 dataset val: 12/60 scenarios
+14:48:22 dataset val: 18/60 scenarios
+14:48:22 dataset val: 24/60 scenarios
+14:48:23 dataset val: 30/60 scenarios
+14:48:23 dataset val: 36/60 scenarios
+14:48:23 dataset val: 42/60 scenarios
+14:48:23 dataset val: 48/60 scenarios
+14:48:23 dataset val: 54/60 scenarios
+14:48:23 dataset val: 60/60 scenarios
+14:48:31 dataset val: 3600 samples
+14:48:31 dataset done in 3491s
+14:48:31 === stage dataset finished in 3491s ===
+14:48:33 === stage train ===
+14:49:01 [attr] 24000 training samples, 3600 validation samples, device cuda, AMP True
+14:49:01 [attr] physics-prior-only reference on val: AP 0.097, precision 0.13 recall 0.27 (base rate of active candidates 0.044)
+14:50:20 [attr] epoch 1/40 train 0.1528 val 0.1326 (focal 0.0197, strength 2.225) val AP 0.105 best-F1 0.185 *
+14:51:40 [attr] epoch 2/40 train 0.1214 val 0.1263 (focal 0.0196, strength 2.102) val AP 0.113 best-F1 0.193 *
+14:53:01 [attr] epoch 3/40 train 0.1149 val 0.1251 (focal 0.0195, strength 2.086) val AP 0.117 best-F1 0.196 *
+14:54:23 [attr] epoch 4/40 train 0.1107 val 0.1249 (focal 0.0194, strength 2.083) val AP 0.120 best-F1 0.197 *
+14:55:44 [attr] epoch 5/40 train 0.1066 val 0.1284 (focal 0.0196, strength 2.150) val AP 0.114 best-F1 0.187
+14:57:04 [attr] epoch 6/40 train 0.1026 val 0.1258 (focal 0.0193, strength 2.105) val AP 0.121 best-F1 0.196 *
+14:58:24 [attr] epoch 7/40 train 0.0977 val 0.1277 (focal 0.0193, strength 2.140) val AP 0.122 best-F1 0.195 *
+14:59:44 [attr] epoch 8/40 train 0.0931 val 0.1312 (focal 0.0194, strength 2.211) val AP 0.119 best-F1 0.190
+15:01:04 [attr] epoch 9/40 train 0.0877 val 0.1329 (focal 0.0196, strength 2.239) val AP 0.113 best-F1 0.175
+15:02:23 [attr] epoch 10/40 train 0.0829 val 0.1331 (focal 0.0196, strength 2.245) val AP 0.115 best-F1 0.181
+15:03:42 [attr] epoch 11/40 train 0.0786 val 0.1342 (focal 0.0199, strength 2.261) val AP 0.112 best-F1 0.171
+15:05:01 [attr] epoch 12/40 train 0.0749 val 0.1304 (focal 0.0198, strength 2.187) val AP 0.108 best-F1 0.168
+15:05:01 [attr] early stop: no validation improvement for 5 epochs
+15:05:05 [attr] temperature T = 0.150 (val NLL 0.5322 -> 0.2772)
+15:05:05 [attr] val AP: network 0.122 | physics prior 0.097 | chance 0.044
+15:05:05 [attr] val F1: network 0.195 (thr 0.584: prec 0.18 rec 0.21) | physics prior 0.178 (prec 0.13 rec 0.27)
+15:05:05 [attr] verdict: network BEATS the physics prior (AP ratio 1.26)
+15:05:06 === stage train finished in 993s ===
+15:05:10 === stage diagnose ===
+15:05:24 [diag] 3600 val samples; active sources observable (SNR >= 2.0): 0.59; median SNR of active sources 3.78
+15:05:24 [diag] all              AP network 0.122 | prior 0.097 | chance 0.044; best F1 network 0.195 | prior 0.182
+15:05:24 [diag] observable_only  AP network 0.144 | prior 0.128 | chance 0.026; best F1 network 0.243 | prior 0.220
+15:05:24 === stage diagnose finished in 15s ===
+
+== summary (results/dev/summary.md) ==
+# Run summary: `results/dev`
+
+## Config (key settings)
+
+- scenarios train/val/test: 400/60/40, trajectories per scenario 4
+- UAVs N = 6, K_max = 5, T = 30
+- model d=128 layers=4 heads=8 lr=0.0003 wd=0.05 det_thresh=0.5836
+- MARL episodes 480, per update 48
+
+## Attribution training (per epoch)
+
+```
+ epoch  train    val  focal  strength     ap     f1
+     1 0.1528 0.1326 0.0197    2.2252 0.1047 0.1851
+     2 0.1214 0.1263 0.0196    2.1024 0.1130 0.1925
+     3 0.1149 0.1251 0.0195    2.0855 0.1174 0.1959
+     4 0.1107 0.1249 0.0194    2.0826 0.1196 0.1974
+     5 0.1066 0.1284 0.0196    2.1501 0.1135 0.1866
+     6 0.1026 0.1258 0.0193    2.1051 0.1213 0.1957
+     7 0.0977 0.1277 0.0193    2.1401 0.1221 0.1947
+     8 0.0931 0.1312 0.0194    2.2106 0.1195 0.1899
+     9 0.0877 0.1329 0.0196    2.2392 0.1126 0.1747
+    10 0.0829 0.1331 0.0196    2.2448 0.1153 0.1812
+    11 0.0786 0.1342 0.0199    2.2608 0.1123 0.1714
+    12 0.0749 0.1304 0.0198    2.1870 0.1083 0.1681
+```
+
+## Attribution vs physics prior (validation)
+
+| | AP | F1 | precision | recall |
+|---|---|---|---|---|
+| network (thr 0.584, val-selected) | 0.122 | 0.195 | 0.185 | 0.205 |
+| network (thr 0.5) | | 0.191 | 0.161 | 0.233 |
+| physics prior only | 0.097 | 0.178 | 0.134 | 0.266 |
+| chance (base rate) | 0.044 | | | |
+
+Temperature T = 0.150, val NLL 0.5322 -> 0.2772; strength MAE (active, s_scale units) 2.140
+
+## Observability diagnosis (validation, re-collected)
+
+Active sources seen by at least one delivered reading with SNR >= 2.0: 0.59 (median SNR 3.78)
+
+| | AP network | AP prior | chance | F1 network | F1 prior |
+|---|---|---|---|---|---|
+| all | 0.122 | 0.097 | 0.044 | 0.195 | 0.182 |
+| observable_only | 0.144 | 0.128 | 0.026 | 0.243 | 0.220 |
+
+By mission step t:
+
+```
+ t  frac_active_observable  net_ap  prior_ap  net_ap_obs  prior_ap_obs
+ 2                   0.217   0.075     0.057       0.052         0.068
+ 4                   0.442   0.091     0.068       0.088         0.084
+ 6                   0.534   0.107     0.080       0.114         0.102
+ 8                   0.598   0.115     0.089       0.124         0.113
+10                   0.633   0.133     0.103       0.157         0.132
+12                   0.621   0.135     0.108       0.161         0.143
+14                   0.638   0.141     0.112       0.168         0.148
+16                   0.638   0.134     0.112       0.157         0.146
+18                   0.632   0.130     0.111       0.154         0.147
+20                   0.638   0.133     0.110       0.159         0.144
+22                   0.646   0.125     0.108       0.148         0.139
+24                   0.641   0.132     0.108       0.158         0.141
+26                   0.635   0.139     0.108       0.170         0.141
+28                   0.649   0.133     0.100       0.159         0.127
+30                   0.632   0.134     0.098       0.163         0.126
+```
+
+## Stage timings (latest runs)
+
+- 12:46:33 === stage train finished in 1073s ===
+- 12:46:52 === stage diagnose finished in 15s ===
+- 12:53:05 === stage bank finished in 115s ===
+- 13:23:42 === stage dataset finished in 1835s ===
+- 13:42:02 === stage train finished in 1097s ===
+- 13:42:11 === stage diagnose finished in 7s ===
+- 13:50:17 === stage bank finished in 121s ===
+- 14:48:31 === stage dataset finished in 3491s ===
+- 15:05:06 === stage train finished in 993s ===
+- 15:05:24 === stage diagnose finished in 15s ===
+
