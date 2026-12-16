@@ -1,0 +1,8 @@
+I made one change this session: `model.dropout` goes from 0.1 to 0.2 in `aqm/config.py`. `bash agent/smoke.sh` passed (10 tests passed, end-to-end run OK). I haven't measured the effect on `ap_all` yet.
+
+- **Why dropout:** iteration 7's log shows the network still overfitting. Train loss fell from 0.130 to 0.063, while validation AP peaked at epoch 7 and then dropped. Heavier dropout is the cheapest fix because it reuses the stored data and needs no regeneration.
+- **Why not symmetry augmentation:** I rejected it because stack heights and the building map are tied to fixed candidate sites, so flipping or rotating a scenario isn't physically valid.
+- **Stages to re-run:** `agent/next_stages.txt` contains `train diagnose`.
+- **Log:** I appended the Iteration 8 entry to `agent/experiments.md`, with `PAPER IMPACT: none`.
+- **If it doesn't help:** revert to 0.1 and try reading tokens (H3a) or a recurrent belief (H2). I'd expect only a small gain either way. Iteration 7 left `ap_all` at 0.154 and `ap_obs` at 0.187, against gate targets of 0.40 and 0.50.
+- **H0 never run:** the sanity check of the physics prior under the inverse crime has still not been done. The prior's validation AP is only 0.097, so I'd suggest running it before more model work.

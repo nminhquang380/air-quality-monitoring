@@ -57,3 +57,11 @@ Expected effect: ap_all 0.150 -> 0.157+, smaller train/val gap. If small, next i
 PAPER IMPACT: none (full preset already uses 2000 scenarios).
 Result: ap_all 0.154, ap_prior_all 0.097, ratio_vs_prior 1.597, ap_obs 0.187, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.226, gate_passed False
 
+
+## Iteration 8: stronger dropout (H4 regularization)
+Hypothesis: the net still overfits (train loss 0.130 -> 0.063 while val AP peaks at epoch 7 and then falls; val focal rises). More dropout (also in attention and the MC-dropout ensemble) should delay memorisation of the 1000 training scenarios. Symmetry augmentation was rejected: stack heights and the building map are tied to fixed sites, so flips/rotations are not physically valid.
+Change: model.dropout 0.1 -> 0.2 (config.py). Data, features and physics unchanged. Stages: train diagnose only.
+Expected effect: ap_all 0.154 -> 0.16+, later and higher AP peak. If no gain, revert to 0.1 and try reading tokens (H3a) or a recurrent belief (H2).
+PAPER IMPACT: none (hyper-parameter only).
+Result: ap_all 0.159, ap_prior_all 0.097, ratio_vs_prior 1.642, ap_obs 0.196, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.227, gate_passed False
+

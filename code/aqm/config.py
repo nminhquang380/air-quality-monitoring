@@ -100,7 +100,7 @@ class ModelCfg:
     d: int = 64
     layers: int = 2
     heads: int = 4
-    dropout: float = 0.1
+    dropout: float = 0.2
     mc_passes: int = 4            # B
     window: int = 6               # L_w + 1 frames
     prior: str = "fista"          # fista | cvx | none

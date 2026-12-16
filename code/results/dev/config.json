@@ -116,7 +116,7 @@
   "d": 128,
   "layers": 4,
   "heads": 8,
-  "dropout": 0.1,
+  "dropout": 0.2,
   "mc_passes": 10,
   "window": 10,
   "prior": "fista",
@@ -134,7 +134,7 @@
   "focal_alpha": 0.9,
   "alpha_sparse": 0.001,
   "alpha_tv": 0.001,
-  "det_thresh": 0.6219196915626526
+  "det_thresh": 0.6232044100761414
  },
  "marl": {
   "episodes": 480,
