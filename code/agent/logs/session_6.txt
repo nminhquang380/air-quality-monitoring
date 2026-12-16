@@ -1,0 +1,9 @@
+Iteration 6 adds self-attention over the candidate queries. `bash agent/smoke.sh` passed: 10 tests and the tiny end-to-end run.
+
+- **Hypothesis:** the candidate queries are decoded independently, so the network can't do explaining-away. A strong upwind source can make its downwind neighbours look active, and the model has no way to account for that. It also can't enforce K ≤ 5 across candidates jointly.
+- **Change:** one self-attention `Block` over the 64 candidate queries, placed after the cross-attention in `aqm/model.py`. It is switched by the new flag `model.cand_self_attn`, which defaults to True and is defined in `aqm/config.py`. The inputs are unchanged, so there is no leakage.
+- **Stages to re-run:** `train diagnose`, written to `agent/next_stages.txt`. The stored dataset is reused.
+- **Expected effect:** `ap_all` from 0.146 to 0.16 or more, and `ap_obs` from 0.177 to about 0.2. If there's no gain, I'd revert and try reading tokens (H3a) or `n_train_scen` 1000 next.
+- **Log:** the iteration 6 entry, including its `PAPER IMPACT:` line, is appended to `agent/experiments.md`. The paper's decoder description needs a self-attention layer over the candidate queries.
+
+I did not commit.

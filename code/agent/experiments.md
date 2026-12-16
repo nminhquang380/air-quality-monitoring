@@ -41,3 +41,11 @@ Expected effect: ap_all 0.135 -> 0.16+, with a smaller train/val gap. If gain is
 PAPER IMPACT: none (full preset already uses 2000 scenarios).
 Result: ap_all 0.146, ap_prior_all 0.097, ratio_vs_prior 1.509, ap_obs 0.177, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.221, gate_passed False
 
+
+## Iteration 6: candidate self-attention (explaining away)
+Hypothesis: candidate queries are decoded independently from the tokens, so the network cannot do explaining-away (a strong upwind source accounts for readings that make downwind neighbours look active) or enforce K<=5 sparsity jointly. Cheap structural change that reuses the stored dataset.
+Change: added one Block of self-attention among the 64 candidate queries after the cross-attention (`model.cand_self_attn`, default True; no wind bias). Inputs unchanged (no leakage). Stages: train diagnose only.
+Expected effect: ap_all 0.146 -> 0.16+, ap_obs 0.177 -> 0.2. If no gain, revert and try reading tokens (H3a) or n_train_scen 1000.
+PAPER IMPACT: Algorithm 1 decoder should add a self-attention layer over candidate queries after the cross-attention.
+Result: ap_all 0.150, ap_prior_all 0.097, ratio_vs_prior 1.552, ap_obs 0.184, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.224, gate_passed False
+

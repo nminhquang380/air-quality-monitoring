@@ -123,6 +123,7 @@
   "mu_prior": 0.3,
   "prior_span": 2,
   "adjoint": true,
+  "cand_self_attn": true,
   "s_scale": 500000.0,
   "epochs": 40,
   "patience": 5,
@@ -133,7 +134,7 @@
   "focal_alpha": 0.9,
   "alpha_sparse": 0.001,
   "alpha_tv": 0.001,
-  "det_thresh": 0.5955196619033813
+  "det_thresh": 0.6736836433410645
  },
  "marl": {
   "episodes": 480,

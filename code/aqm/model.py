@@ -99,6 +99,7 @@ class AttributionNet(nn.Module):
         self.enc = nn.ModuleList([Block(m.d, m.heads, m.dropout) for _ in range(m.layers)])
         self.cand_in = nn.Linear(32 + m.window * (2 if m.adjoint else 1), m.d)
         self.cross = Block(m.d, m.heads, m.dropout)
+        self.cand_sa = Block(m.d, m.heads, m.dropout) if m.cand_self_attn else None
         self.loc = nn.Linear(m.d, 1)
         self.str = nn.Linear(m.d, m.window)
         self.temperature = nn.Parameter(torch.ones(1), requires_grad=False)
@@ -136,6 +137,11 @@ class AttributionNet(nn.Module):
         qf = torch.cat([fourier(self.cand_pos)[None].expand(B, -1, -1), pr, extra], dim=-1)
         h = self.cand_in(qf)
         h = self.cross(h, wind_geometry(self.disp_cand, wind, self.dt), kv=z)
+        if self.cand_sa is not None:
+            # explaining-away among candidates: a strong source accounts for downwind readings of its neighbours
+            Q = h.shape[1]
+            z0 = h.new_zeros(B, Q, Q)
+            h = self.cand_sa(h, (z0, z0))
         logit = self.loc(h).squeeze(-1)
         s = F.softplus(pr + self.str(h)) * self.s_scale
         return logit, s
