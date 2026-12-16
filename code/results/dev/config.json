@@ -2,7 +2,7 @@
  "name": "dev",
  "seed": 0,
  "out_dir": "results/dev",
- "n_train_scen": 800,
+ "n_train_scen": 1000,
  "n_val_scen": 60,
  "n_test_scen": 40,
  "traj_per_scen": 4,
@@ -134,7 +134,7 @@
   "focal_alpha": 0.9,
   "alpha_sparse": 0.001,
   "alpha_tv": 0.001,
-  "det_thresh": 0.6736836433410645
+  "det_thresh": 0.6219196915626526
  },
  "marl": {
   "episodes": 480,

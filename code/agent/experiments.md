@@ -49,3 +49,11 @@ Expected effect: ap_all 0.146 -> 0.16+, ap_obs 0.177 -> 0.2. If no gain, revert 
 PAPER IMPACT: Algorithm 1 decoder should add a self-attention layer over candidate queries after the cross-attention.
 Result: ap_all 0.150, ap_prior_all 0.097, ratio_vs_prior 1.552, ap_obs 0.184, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.224, gate_passed False
 
+
+## Iteration 7: more training scenarios, 1000 (H4)
+Hypothesis: doubling scenarios 400 -> 800 gave +0.011 AP (iter 5) and the model still overfits the static labels; 1000 distinct scenarios is the cap allowed at dev scale.
+Change: dev preset n_train_scen 800 -> 1000 (config.py). Physics, features and model unchanged; iter 6 self-attention kept (+0.004). Needs bank/dataset regeneration.
+Expected effect: ap_all 0.150 -> 0.157+, smaller train/val gap. If small, next is reading tokens (H3a) or a recurrent belief (H2).
+PAPER IMPACT: none (full preset already uses 2000 scenarios).
+Result: ap_all 0.154, ap_prior_all 0.097, ratio_vs_prior 1.597, ap_obs 0.187, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.226, gate_passed False
+

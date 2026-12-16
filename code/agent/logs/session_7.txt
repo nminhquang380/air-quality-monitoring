@@ -1,0 +1,11 @@
+I made one change this session: the dev preset's `n_train_scen` now goes from 800 to 1000 in `aqm/config.py`. The gate is still far off, since `ap_all` was 0.150 after iteration 6 against the 0.40 target.
+
+The smoke test passed: 10 unit tests, then the tiny end-to-end run. I didn't run any of the long stages.
+
+- **Why this change:** Doubling training scenarios from 400 to 800 raised `ap_all` from 0.135 to 0.146 in iteration 5, and the model still overfits the static labels. 1000 is the most the rules allow at dev scale. I kept the iteration 6 self-attention, which added about 0.004.
+- **Expected effect:** `ap_all` of about 0.157 or higher, with a smaller train/val gap.
+- **Stages to re-run:** I wrote `bank dataset train diagnose` to `agent/next_stages.txt`, because the scenario count changes the data.
+- **Log:** I appended the "Iteration 7" entry to `agent/experiments.md`, with `PAPER IMPACT: none` because the full preset already uses 2000 scenarios.
+- **If the gain is small:** The next options are reading tokens (H3a) or a recurrent belief (H2).
+
+I did not do the H0 sanity check of the prior under the inverse crime, which no iteration has run so far. Even on observable sources `ap_obs` is only 0.184, so it may be worth doing soon.

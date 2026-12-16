@@ -1,1 +1,1 @@
-train diagnose
+bank dataset train diagnose
