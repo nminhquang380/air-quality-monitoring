@@ -210,12 +210,22 @@ class SwarmEnv:
         H = self.W * max(int(c.model.prior_span), 1)
         sysw = self.window_system(span=H)
         kind = prior_kind or c.model.prior
+        adj_on = bool(c.model.adjoint) and kind == "fista"
         if sysw is None:
             prior = np.zeros((self.Nc, self.W))
+            adj = np.zeros((self.Nc, self.W))
         else:
-            prior = physics_prior(kind, sysw["A"], sysw["y"], sysw["sig"], sysw["otau"], sysw["ouav"],
-                                  sysw["Phi"], self.Nc, H, c.sens.N, mu=c.model.mu_prior,
-                                  s_scale=c.model.s_scale, sigma_b=c.sens.sigma_b, b0_std=c.sens.b_init_std)[:, -self.W:]
+            args = (sysw["A"], sysw["y"], sysw["sig"], sysw["otau"], sysw["ouav"], sysw["Phi"], self.Nc, H, c.sens.N)
+            kw = dict(mu=c.model.mu_prior, s_scale=c.model.s_scale, sigma_b=c.sens.sigma_b, b0_std=c.sens.b_init_std)
+            if adj_on:
+                from .prior import fista_prior
+                prior, adj = fista_prior(*args, **kw, return_adj=True)
+                adj = np.arcsinh(adj / 3.0)[:, -self.W:]
+            else:
+                prior, adj = physics_prior(kind, *args, **kw), np.zeros((self.Nc, self.W))
+            prior = prior[:, -self.W:]
+        if c.model.adjoint:      # extra columns [W:2W] carry the matched-filter feature; prior stays [:W]
+            prior = np.concatenate([prior, adj], axis=1)
         return dict(C=C, V=V, wind=u, prior=prior.astype(np.float32))
 
     def targets(self):

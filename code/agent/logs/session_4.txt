@@ -1,0 +1,14 @@
+I added a matched-filter feature per candidate (hypothesis H3b, the adjoint back-projection). I haven't measured its effect on `ap_all` yet. `agent/smoke.sh` passes: 10 unit tests plus the tiny end-to-end run and scorer.
+
+- **Feature:** it is the adjoint back-projection of the whitened residual, with the background and offsets projected out. It is normalised by its own noise standard deviation, so it reads as an SNR. It uses the same 20-frame history as the prior, and `asinh(z/3)` compresses the range.
+- **Code changes:**
+  - `aqm/prior.py`: `fista_prior(return_adj=True)` returns the feature alongside the prior.
+  - `aqm/env.py`: the last W frames are appended as extra columns, so `prior` is now (Nc, 2W).
+  - `aqm/model.py`: the candidate query input grows from 32+W to 32+2W, and the strength head still uses only `prior[..., :W]`.
+  - `aqm/pipeline.py`: the scoring sites that read the prior (the prior-only AP reference, `prior_score` in `val_predictions.npz`, the diagnose scores and the OSPA threshold) slice the first W columns, so the prior-only baseline and `agent/score.py` are unchanged.
+  - `aqm/config.py`: new flag `model.adjoint`, default True.
+- **Leakage:** it uses only delivered readings and the measured wind, so there is no leakage and no inverse crime.
+- **Stages to re-run:** `agent/next_stages.txt` says `bank dataset train diagnose`, because the dataset stores the features.
+- **Expected effect:** `ap_all` from 0.12 to about 0.16, and `ap_obs` from 0.14 to about 0.2. These are my estimates, not measurements.
+- **Log:** the entry is in `agent/experiments.md`, including a `PAPER IMPACT:` line. Algorithm 1 needs the new feature added as an input to the candidate queries.
+- **If the gain is small:** the next options are reading tokens (H3a) or symmetry augmentation (H4).

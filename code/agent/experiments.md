@@ -25,3 +25,11 @@ PAPER IMPACT: Algorithm 1 prior step should invert over a sliding history of 2 x
 
 Result: ap_all 0.122, ap_prior_all 0.097, ratio_vs_prior 1.264, ap_obs 0.144, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.195, gate_passed False
 
+
+## Iteration 4: adjoint back-projection feature (H3b)
+Hypothesis: the network sees the evidence only through a smoothed Kriging lattice plus the FISTA prior (a sparse, shrunk estimate that zeroes weak sources). A per-candidate matched-filter statistic keeps weak but consistent evidence that the group-lasso thresholds away, and should raise AP at moderate SNR.
+Change: fista_prior(return_adj=True) also returns z = (A^T Sigma^-1 P (y - bg)) / sqrt(diag(A^T Sigma^-1 P A)), where P projects out the background/offset nuisance (the same profiled M as the prior), computed over the 20-frame history. The last W columns, compressed with asinh(z/3), are appended to the prior array (Nc, 2W) and fed to the candidate queries (cand_in input 32+2W). The prior itself and its scoring (columns [:W]) are unchanged. Flag model.adjoint (default True). Only delivered readings and measured wind are used (no leakage). Dataset must be regenerated.
+Expected effect: ap_all 0.12 -> 0.16+, ap_obs 0.14 -> 0.2; ratio vs prior stays above 1.2. If small, next is reading tokens (H3a) or symmetry augmentation (H4).
+PAPER IMPACT: Algorithm 1 should add a matched-filter (adjoint back-projection, SNR-normalised) feature per candidate as an extra input to the candidate queries.
+Result: ap_all 0.135, ap_prior_all 0.097, ratio_vs_prior 1.399, ap_obs 0.162, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.204, gate_passed False
+

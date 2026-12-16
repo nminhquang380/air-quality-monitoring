@@ -97,7 +97,7 @@ class AttributionNet(nn.Module):
         nn.init.normal_(self.e_sp, std=0.02)
         nn.init.normal_(self.e_tp, std=0.02)
         self.enc = nn.ModuleList([Block(m.d, m.heads, m.dropout) for _ in range(m.layers)])
-        self.cand_in = nn.Linear(32 + m.window, m.d)
+        self.cand_in = nn.Linear(32 + m.window * (2 if m.adjoint else 1), m.d)
         self.cross = Block(m.d, m.heads, m.dropout)
         self.loc = nn.Linear(m.d, 1)
         self.str = nn.Linear(m.d, m.window)
@@ -130,8 +130,10 @@ class AttributionNet(nn.Module):
         for blk in self.enc:
             z = blk(z, geo_tok)
         B = C.shape[0]
-        pr = prior / self.s_scale
-        qf = torch.cat([fourier(self.cand_pos)[None].expand(B, -1, -1), pr], dim=-1)
+        W = self.W
+        pr = prior[..., :W] / self.s_scale
+        extra = prior[..., W:]                                   # matched-filter feature (already scaled)
+        qf = torch.cat([fourier(self.cand_pos)[None].expand(B, -1, -1), pr, extra], dim=-1)
         h = self.cand_in(qf)
         h = self.cross(h, wind_geometry(self.disp_cand, wind, self.dt), kv=z)
         logit = self.loc(h).squeeze(-1)

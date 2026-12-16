@@ -213,7 +213,7 @@ def _f1(p, r):
 
 def _prior_reference(cfg, va):
     """the physics prior alone: continuous score = mean prior rate, rule = same as in evaluation."""
-    score = va[3].mean(-1)
+    score = va[3][..., :cfg.model.window].mean(-1)
     p0, r0 = _detection((score >= 0.25 * cfg.scen.rate_min).float(), va[4], 0.5)
     return dict(prior_ap=_avg_precision(score, va[4]), prior_prec=p0, prior_rec=r0, prior_f1=_f1(p0, r0))
 
@@ -256,7 +256,7 @@ def _finalise_attr(cfg, log, net, va, dev, amp, extra=None):
     _save_cfg(cfg)
     # calibrated val predictions in the fixed order of data_val_*.npz, for the independent scorer (agent/score.py)
     np.savez(os.path.join(cfg.out_dir, "val_predictions.npz"), prob=prob.numpy().astype(np.float32),
-             presence=vp.numpy().astype(np.float32), prior_score=va[3].mean(-1).numpy().astype(np.float32))
+             presence=vp.numpy().astype(np.float32), prior_score=va[3][..., :cfg.model.window].mean(-1).numpy().astype(np.float32))
     with open(os.path.join(cfg.out_dir, "attr_metrics.json"), "w") as f:
         json.dump(res, f, indent=1)
     return res
@@ -356,7 +356,7 @@ def cmd_diagnose(cfg, log, snr_min=2.0):
     lg, _, pres, _ = _predict(net, data, dev, 2 * cfg.model.batch, amp)
     lg, pres = lg.float().cpu(), pres.cpu()
     prob = torch.sigmoid(lg / float(net.temperature))
-    pscore = data[3].mean(-1)
+    pscore = data[3][..., :cfg.model.window].mean(-1)
     obs = snr >= snr_min
     keep = ~((pres > 0.5) & ~obs)                 # drop unobservable positives, keep every negative
     neg_obs = float(obs[pres < 0.5].float().mean())
@@ -495,7 +495,7 @@ def evaluate_one(cfg, bank, attr, j, pol, actor_state):
     tgt = env.targets()
     act = bank.active[j]
     s_err = float(np.linalg.norm(out["s"][act] - tgt["rates"][act]) / np.linalg.norm(tgt["rates"][act]))
-    pr_est = np.flatnonzero(out["prior"].mean(1) >= 0.25 * cfg.scen.rate_min)     # physics prior alone
+    pr_est = np.flatnonzero(out["prior"][:, :cfg.model.window].mean(1) >= 0.25 * cfg.scen.rate_min)     # physics prior alone
     eff, bound = crb_efficiency(env, out["s"], act)
     tid = next((k + 1 for k, v in enumerate(traj["ospa"]) if v <= eps), np.nan)
     st = env.uplink.stats

@@ -106,6 +106,7 @@ class ModelCfg:
     prior: str = "fista"          # fista | cvx | none
     mu_prior: float = 0.3
     prior_span: int = 2           # physics prior fitted over prior_span x window frames (memory)
+    adjoint: bool = True          # extra per-candidate matched-filter (adjoint back-projection) feature
     s_scale: float = 5e5          # strength unit, matched to the 5x larger emission rates
     epochs: int = 15
     patience: int = 5                # early stopping on validation loss

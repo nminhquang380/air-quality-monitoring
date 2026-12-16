@@ -226,3 +226,62 @@
 15:05:24 [diag] all              AP network 0.122 | prior 0.097 | chance 0.044; best F1 network 0.195 | prior 0.182
 15:05:24 [diag] observable_only  AP network 0.144 | prior 0.128 | chance 0.026; best F1 network 0.243 | prior 0.220
 15:05:24 === stage diagnose finished in 15s ===
+17:49:09 === stage bank ===
+17:50:39 bank train: 400 scenarios
+17:50:55 bank val: 60 scenarios
+17:51:06 bank test: 40 scenarios
+17:51:06 banks done in 117s
+17:51:06 === stage bank finished in 117s ===
+17:51:08 === stage dataset ===
+17:59:07 dataset train: 40/400 scenarios
+18:06:24 dataset train: 80/400 scenarios
+18:06:38 dataset train: 120/400 scenarios
+18:14:03 dataset train: 160/400 scenarios
+18:20:38 dataset train: 200/400 scenarios
+18:21:47 dataset train: 240/400 scenarios
+18:28:58 dataset train: 280/400 scenarios
+18:34:46 dataset train: 320/400 scenarios
+18:36:49 dataset train: 360/400 scenarios
+18:40:08 dataset train: 400/400 scenarios
+18:40:13 dataset train: 24000 samples
+18:47:34 dataset val: 6/60 scenarios
+18:47:34 dataset val: 12/60 scenarios
+18:47:34 dataset val: 18/60 scenarios
+18:47:34 dataset val: 24/60 scenarios
+18:47:38 dataset val: 30/60 scenarios
+18:47:38 dataset val: 36/60 scenarios
+18:47:38 dataset val: 42/60 scenarios
+18:47:38 dataset val: 48/60 scenarios
+18:47:38 dataset val: 54/60 scenarios
+18:47:38 dataset val: 60/60 scenarios
+18:47:46 dataset val: 3600 samples
+18:47:46 dataset done in 3398s
+18:47:46 === stage dataset finished in 3398s ===
+18:47:49 === stage train ===
+18:48:15 [attr] 24000 training samples, 3600 validation samples, device cuda, AMP True
+18:48:15 [attr] physics-prior-only reference on val: AP 0.097, precision 0.13 recall 0.27 (base rate of active candidates 0.044)
+18:49:34 [attr] epoch 1/40 train 0.1506 val 0.1310 (focal 0.0194, strength 2.200) val AP 0.116 best-F1 0.195 *
+18:50:55 [attr] epoch 2/40 train 0.1220 val 0.1269 (focal 0.0195, strength 2.120) val AP 0.124 best-F1 0.200 *
+18:52:17 [attr] epoch 3/40 train 0.1152 val 0.1252 (focal 0.0191, strength 2.094) val AP 0.128 best-F1 0.201 *
+18:53:39 [attr] epoch 4/40 train 0.1104 val 0.1300 (focal 0.0191, strength 2.191) val AP 0.130 best-F1 0.203 *
+18:55:01 [attr] epoch 5/40 train 0.1063 val 0.1256 (focal 0.0190, strength 2.106) val AP 0.128 best-F1 0.206
+18:56:21 [attr] epoch 6/40 train 0.1027 val 0.1295 (focal 0.0191, strength 2.179) val AP 0.127 best-F1 0.205
+18:57:43 [attr] epoch 7/40 train 0.0984 val 0.1326 (focal 0.0190, strength 2.245) val AP 0.130 best-F1 0.203
+18:59:03 [attr] epoch 8/40 train 0.0940 val 0.1336 (focal 0.0190, strength 2.268) val AP 0.127 best-F1 0.201
+19:00:24 [attr] epoch 9/40 train 0.0896 val 0.1329 (focal 0.0189, strength 2.256) val AP 0.135 best-F1 0.204 *
+19:01:44 [attr] epoch 10/40 train 0.0854 val 0.1350 (focal 0.0191, strength 2.293) val AP 0.131 best-F1 0.204
+19:03:04 [attr] epoch 11/40 train 0.0812 val 0.1365 (focal 0.0189, strength 2.327) val AP 0.135 best-F1 0.206
+19:04:23 [attr] epoch 12/40 train 0.0770 val 0.1379 (focal 0.0190, strength 2.355) val AP 0.132 best-F1 0.198
+19:05:41 [attr] epoch 13/40 train 0.0733 val 0.1365 (focal 0.0197, strength 2.314) val AP 0.120 best-F1 0.185
+19:07:00 [attr] epoch 14/40 train 0.0695 val 0.1396 (focal 0.0194, strength 2.380) val AP 0.129 best-F1 0.194
+19:07:00 [attr] early stop: no validation improvement for 5 epochs
+19:07:04 [attr] temperature T = 0.168 (val NLL 0.4985 -> 0.2624)
+19:07:04 [attr] val AP: network 0.135 | physics prior 0.097 | chance 0.044
+19:07:04 [attr] val F1: network 0.204 (thr 0.532: prec 0.18 rec 0.24) | physics prior 0.178 (prec 0.13 rec 0.27)
+19:07:04 [attr] verdict: network BEATS the physics prior (AP ratio 1.40)
+19:07:04 === stage train finished in 1155s ===
+19:07:08 === stage diagnose ===
+19:07:23 [diag] 3600 val samples; active sources observable (SNR >= 2.0): 0.59; median SNR of active sources 3.78
+19:07:23 [diag] all              AP network 0.135 | prior 0.097 | chance 0.044; best F1 network 0.204 | prior 0.182
+19:07:23 [diag] observable_only  AP network 0.162 | prior 0.128 | chance 0.026; best F1 network 0.257 | prior 0.220
+19:07:23 === stage diagnose finished in 15s ===

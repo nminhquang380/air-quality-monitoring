@@ -30,7 +30,7 @@ def _design(A, obs_tau, obs_uav, Phi, W, N):
 
 
 def fista_prior(A, y, sigma, obs_tau, obs_uav, Phi, Nc, W, N, mu=0.3, s_scale=1e5,
-                sigma_b=0.05, b0_std=1.0, iters=500):
+                sigma_b=0.05, b0_std=1.0, iters=500, return_adj=False):
     """Accelerated proximal gradient on Theta after profiling out the nuisance terms.
 
     For fixed Theta the background coefficients and offsets solve a ridge problem in
@@ -59,6 +59,10 @@ def fista_prior(A, y, sigma, obs_tau, obs_uav, Phi, Nc, W, N, mu=0.3, s_scale=1e
     M = np.eye(len(y)) - Xn @ Kn
     Q = Xt.T @ M @ Xt
     b = Xt.T @ M @ yw
+    if return_adj:
+        # matched-filter statistic per (candidate, frame): adjoint back-projection of the whitened,
+        # background/offset-projected residual, normalised by its noise std (an SNR; H3b)
+        adj = (b / np.sqrt(np.maximum(np.diag(Q), 1e-12))).reshape(W, Nc).T
     Lip = 2 * np.linalg.norm(Q, 2) + 1e-12
     step = 1.0 / Lip
     nT = Xt.shape[1]
@@ -75,7 +79,8 @@ def fista_prior(A, y, sigma, obs_tau, obs_uav, Phi, Nc, W, N, mu=0.3, s_scale=1e
         tn = (1 + np.sqrt(1 + 4 * tk ** 2)) / 2
         z = xn + ((tk - 1) / tn) * (xn - x)
         x, tk = xn, tn
-    return x.reshape(W, Nc).T * s_scale
+    th = x.reshape(W, Nc).T * s_scale
+    return (th, adj) if return_adj else th
 
 
 def physics_prior(kind, A, y, sigma, obs_tau, obs_uav, Phi, Nc, W, N, mu=0.3, s_scale=1e5,

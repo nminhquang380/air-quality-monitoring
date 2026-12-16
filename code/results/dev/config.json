@@ -122,6 +122,7 @@
   "prior": "fista",
   "mu_prior": 0.3,
   "prior_span": 2,
+  "adjoint": true,
   "s_scale": 500000.0,
   "epochs": 40,
   "patience": 5,
@@ -132,7 +133,7 @@
   "focal_alpha": 0.9,
   "alpha_sparse": 0.001,
   "alpha_tv": 0.001,
-  "det_thresh": 0.5836467146873474
+  "det_thresh": 0.5324930548667908
  },
  "marl": {
   "episodes": 480,
