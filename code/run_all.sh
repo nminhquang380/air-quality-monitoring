@@ -3,6 +3,7 @@
 #
 #   ./run_all.sh selftest        unit tests + all self-tests + a 1-minute end-to-end smoke run   (~2-3 min)
 #   ./run_all.sh quick           whole pipeline at small scale (2-core laptop/sandbox)          (~10-15 min)
+#   ./run_all.sh dev             mid-scale (1/5 of full) for fast iteration on the server         (~1 h)
 #   ./run_all.sh full            paper-scale pipeline for the server (multi-core + GPU)          (hours)
 #
 # Options (environment variables):
@@ -85,5 +86,6 @@ case "$MODE" in
     ;;
   quick) run_pipeline quick ;;
   full)  run_pipeline full ;;
-  *) echo "unknown mode $MODE (selftest | quick | full | summary)"; exit 1 ;;
+  dev)   run_pipeline dev ;;
+  *) echo "unknown mode $MODE (selftest | quick | dev | full | summary)"; exit 1 ;;
 esac

@@ -254,6 +254,9 @@ def _finalise_attr(cfg, log, net, va, dev, amp, extra=None):
     # evaluation uses the val-selected threshold, not a fixed 0.5 (base rate is ~5 %)
     m.det_thresh = thr
     _save_cfg(cfg)
+    # calibrated val predictions in the fixed order of data_val_*.npz, for the independent scorer (agent/score.py)
+    np.savez(os.path.join(cfg.out_dir, "val_predictions.npz"), prob=prob.numpy().astype(np.float32),
+             presence=vp.numpy().astype(np.float32), prior_score=va[3].mean(-1).numpy().astype(np.float32))
     with open(os.path.join(cfg.out_dir, "attr_metrics.json"), "w") as f:
         json.dump(res, f, indent=1)
     return res
@@ -337,9 +340,11 @@ def cmd_diagnose(cfg, log, snr_min=2.0):
     that some delivered reading in the window actually saw. Writes diag_metrics.json and diag_by_t.csv."""
     import glob
     import pandas as pd
-    if not glob.glob(os.path.join(cfg.out_dir, "data_valdiag_*.npz")):
-        cmd_dataset(cfg, log, splits=("val",), tag="valdiag")
-    files = sorted(glob.glob(os.path.join(cfg.out_dir, "data_valdiag_*.npz")))
+    files = sorted(glob.glob(os.path.join(cfg.out_dir, "data_val_*.npz")))
+    if not (files and "snr" in np.load(files[0]).files):        # datasets built before snr was stored
+        if not glob.glob(os.path.join(cfg.out_dir, "data_valdiag_*.npz")):
+            cmd_dataset(cfg, log, splits=("val",), tag="valdiag")
+        files = sorted(glob.glob(os.path.join(cfg.out_dir, "data_valdiag_*.npz")))
     zs = [np.load(f) for f in files]
     get = lambda k: np.concatenate([z[k] for z in zs])
     dev = cfg.device if (cfg.device == "cpu" or torch.cuda.is_available()) else "cpu"

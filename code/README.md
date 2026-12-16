@@ -60,3 +60,10 @@ All have a `--synthetic`/`--demo` mode, which `run_all.sh selftest` runs.
 * Uniform vertical grid in `fv3d.py`: near-ground values (stations, breathing height) are coarse.
 * MARL rollouts are sequential; vectorized environments are the next speed-up.
 * Physics prior `fista` omits the temporal-TV term of Eq. (19); `--set model.prior=cvx` uses the exact program (slower).
+
+## Agent loop (automated improvement of the attribution model)
+
+`bash agent/loop.sh 12 20` (inside `tmux`, from `code/`) alternates a headless Claude Code session, which
+makes one change following `agent/PROGRAM.md`, with a dev-scale run of the stages it asks for, scored by the
+independent `agent/score.py`. Every iteration is logged in `agent/experiments.md`, committed and pushed to the
+branch `agent-loop`. It stops when the gate in `PROGRAM.md` passes, or after 12 iterations / 20 hours.
