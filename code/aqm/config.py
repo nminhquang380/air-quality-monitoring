@@ -107,6 +107,7 @@ class ModelCfg:
     mu_prior: float = 0.3
     prior_span: int = 2           # physics prior fitted over prior_span x window frames (memory)
     adjoint: bool = True          # extra per-candidate matched-filter (adjoint back-projection) feature
+    token_drop: float = 0.2       # train-time (and MC) random dropping of whole lattice tokens
     cand_self_attn: bool = True   # self-attention among candidate queries after the cross-attention
     s_scale: float = 5e5          # strength unit, matched to the 5x larger emission rates
     epochs: int = 15

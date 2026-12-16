@@ -448,3 +448,27 @@
 01:43:47 [diag] all              AP network 0.159 | prior 0.097 | chance 0.044; best F1 network 0.227 | prior 0.182
 01:43:47 [diag] observable_only  AP network 0.196 | prior 0.128 | chance 0.026; best F1 network 0.288 | prior 0.220
 01:43:47 === stage diagnose finished in 15s ===
+01:47:54 === stage train ===
+01:48:49 [attr] 60000 training samples, 3600 validation samples, device cuda, AMP True
+01:48:49 [attr] physics-prior-only reference on val: AP 0.097, precision 0.13 recall 0.27 (base rate of active candidates 0.044)
+01:52:04 [attr] epoch 1/40 train 0.1315 val 0.1352 (focal 0.0201, strength 2.269) val AP 0.122 best-F1 0.195 *
+01:55:22 [attr] epoch 2/40 train 0.1149 val 0.1247 (focal 0.0188, strength 2.090) val AP 0.133 best-F1 0.217 *
+01:58:39 [attr] epoch 3/40 train 0.1110 val 0.1263 (focal 0.0190, strength 2.118) val AP 0.139 best-F1 0.220 *
+02:01:54 [attr] epoch 4/40 train 0.1078 val 0.1251 (focal 0.0196, strength 2.083) val AP 0.138 best-F1 0.216
+02:05:08 [attr] epoch 5/40 train 0.1043 val 0.1270 (focal 0.0194, strength 2.130) val AP 0.140 best-F1 0.215 *
+02:08:21 [attr] epoch 6/40 train 0.1003 val 0.1219 (focal 0.0188, strength 2.032) val AP 0.135 best-F1 0.205
+02:11:34 [attr] epoch 7/40 train 0.0965 val 0.1288 (focal 0.0197, strength 2.160) val AP 0.123 best-F1 0.189
+02:14:47 [attr] epoch 8/40 train 0.0925 val 0.1319 (focal 0.0213, strength 2.191) val AP 0.121 best-F1 0.183
+02:17:59 [attr] epoch 9/40 train 0.0883 val 0.1318 (focal 0.0202, strength 2.211) val AP 0.125 best-F1 0.190
+02:21:11 [attr] epoch 10/40 train 0.0844 val 0.1271 (focal 0.0201, strength 2.117) val AP 0.133 best-F1 0.200
+02:21:11 [attr] early stop: no validation improvement for 5 epochs
+02:21:15 [attr] temperature T = 0.188 (val NLL 0.4612 -> 0.2133)
+02:21:15 [attr] val AP: network 0.140 | physics prior 0.097 | chance 0.044
+02:21:15 [attr] val F1: network 0.215 (thr 0.442: prec 0.20 rec 0.23) | physics prior 0.178 (prec 0.13 rec 0.27)
+02:21:15 [attr] verdict: network BEATS the physics prior (AP ratio 1.45)
+02:21:15 === stage train finished in 2001s ===
+02:21:19 === stage diagnose ===
+02:21:34 [diag] 3600 val samples; active sources observable (SNR >= 2.0): 0.59; median SNR of active sources 3.78
+02:21:34 [diag] all              AP network 0.140 | prior 0.097 | chance 0.044; best F1 network 0.215 | prior 0.182
+02:21:34 [diag] observable_only  AP network 0.172 | prior 0.128 | chance 0.026; best F1 network 0.272 | prior 0.220
+02:21:34 === stage diagnose finished in 15s ===

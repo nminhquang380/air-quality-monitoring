@@ -1,0 +1,9 @@
+Iteration 9 adds lattice-token dropout, and it needs only `train diagnose`. The smoke test passed (10 unit tests plus the tiny end-to-end run), but I haven't measured whether it helps `ap_all`.
+
+- **Where things stand:** iteration 8 reached `ap_all` 0.159, `ap_obs` 0.196 and a ratio of 1.64 against the physics prior. The 0.40 gate is still far off. The network overfits: validation AP peaks around epoch 9 and then falls while training loss keeps dropping.
+- **Hypothesis:** the model memorises patches of the Kriging lattice from the 1000 training scenarios. Dropping whole lattice tokens should push it to rely on redundant evidence and on the physics prior and adjoint features instead.
+- **Change:** I added `model.token_drop = 0.2` to `aqm/config.py`. In `AttributionNet.tokens` (`aqm/model.py`), each (frame, patch) token is zeroed with probability 0.2 during training and the rest are rescaled. The same dropout applies in the MC-dropout inference passes. Data, features, physics and labels are unchanged, and nothing from ground truth is used.
+- **Expected effect:** `ap_all` rises from 0.159 to about 0.17, with a later validation-AP peak. If it doesn't help, I'd set `token_drop` back to 0 and try a recurrent belief across steps or reading tokens.
+- **Files:** `agent/next_stages.txt` contains `train diagnose`. `agent/experiments.md` has the Iteration 9 entry, with `PAPER IMPACT: none` since it is only a regularization detail.
+
+I didn't commit anything.

@@ -116,6 +116,7 @@ class AttributionNet(nn.Module):
         self.register_buffer("cand_pos", cxy / torch.tensor([d.Lx, d.Ly]))
         self.dt = cfg.scen.dt
         self.s_scale = m.s_scale
+        self.token_drop = m.token_drop
 
     def tokens(self, C, V):
         B = C.shape[0]
@@ -123,6 +124,9 @@ class AttributionNet(nn.Module):
         x = x.view(B, self.W, 2 * self.L, self.np_side, self.p, self.np_side, self.p)
         x = x.permute(0, 1, 3, 5, 2, 4, 6).reshape(B, self.W, self.P, -1)
         z = self.embed(x) + self.e_sp[None, None] + self.e_tp[None, :, None]
+        if self.training and self.token_drop > 0:
+            keep = (torch.rand(B, self.W, self.P, 1, device=z.device) > self.token_drop).to(z.dtype)
+            z = z * keep / (1 - self.token_drop)
         return z.reshape(B, self.W * self.P, -1)
 
     def forward(self, C, V, wind, prior):

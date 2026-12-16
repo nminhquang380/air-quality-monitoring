@@ -65,3 +65,11 @@ Expected effect: ap_all 0.154 -> 0.16+, later and higher AP peak. If no gain, re
 PAPER IMPACT: none (hyper-parameter only).
 Result: ap_all 0.159, ap_prior_all 0.097, ratio_vs_prior 1.642, ap_obs 0.196, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.227, gate_passed False
 
+
+## Iteration 9: lattice-token dropout (H4 regularization)
+Hypothesis: the net still memorises the 1000 training scenarios (val AP peaks near epoch 9, then falls). Dropping whole Kriging-lattice tokens forces the decoder to rely on redundant evidence and on the physics prior/adjoint features instead of memorising patches.
+Change: model.token_drop = 0.2 (new, config.py). In AttributionNet.tokens, during training (and MC-dropout passes) each (frame, patch) token is zeroed with prob 0.2 and the rest rescaled. Data, features and physics unchanged. Stages: train diagnose only.
+Expected effect: ap_all 0.159 -> 0.17, later AP peak. If no gain, set token_drop 0 and try a recurrent belief (H2) or reading tokens (H3a).
+PAPER IMPACT: none (regularization detail).
+Result: ap_all 0.140, ap_prior_all 0.097, ratio_vs_prior 1.451, ap_obs 0.172, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.215, gate_passed False
+
