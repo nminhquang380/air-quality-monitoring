@@ -81,3 +81,11 @@ Expected effect: ap_all returns to ~0.159 (iteration 8 level; small noise possib
 PAPER IMPACT: none.
 Result: ap_all 0.140, ap_prior_all 0.097, ratio_vs_prior 1.451, ap_obs 0.172, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.215, gate_passed False
 
+
+## Iteration 11: fix train-stage config refresh (token_drop revert never applied)
+Hypothesis: iteration 10 matched iteration 9 exactly because the train stage refreshes only a whitelist of ModelCfg fields from the preset and `token_drop` was not in it; results/dev/config.json kept token_drop = 0.2, so the "revert" retrained with token dropout still on.
+Change: added "token_drop" to the refreshed fields in pipeline.py (train stage). config.py has token_drop = 0.0, so this run is the true iteration 8 configuration (dropout 0.2, no token dropout). Stages: train diagnose only.
+Expected effect: ap_all returns to ~0.159, ap_obs ~0.196.
+PAPER IMPACT: none.
+Result: ap_all 0.159, ap_prior_all 0.097, ratio_vs_prior 1.642, ap_obs 0.196, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.227, gate_passed False
+

@@ -1,0 +1,13 @@
+This session's change is a bug fix, so the gate is still far off. The best `ap_all` is 0.159 against the 0.40 target.
+
+**What I found:** Iteration 10's revert never took effect. Its scores match iteration 9 exactly (`ap_all` 0.140). In the train stage, `pipeline.py` copies only a fixed list of model settings from the preset. `token_drop` wasn't on that list, so `results/dev/config.json` kept `token_drop: 0.2`. Iteration 10 therefore retrained with token dropout still on.
+
+**What I changed:** I added `"token_drop"` to that list in `aqm/pipeline.py`. `config.py` already has `token_drop = 0.0`, so the next run is the real iteration 8 setup (dropout 0.2, no token dropout).
+
+**Checks:** `bash agent/smoke.sh` passes (10 tests, smoke OK).
+
+**Next stages:** `agent/next_stages.txt` now says `train diagnose`.
+
+**Expected result:** `ap_all` back to about 0.159, with `ap_obs` about 0.196. That would still be well short of the gate, and the paper impact is none. The `experiments.md` entry for iteration 11 is written.
+
+If the measured score comes back near 0.159, only one iteration is left. I'd spend it on reading tokens (H3a) or a recurrent belief (H2).

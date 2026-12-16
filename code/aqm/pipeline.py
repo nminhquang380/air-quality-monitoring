@@ -563,7 +563,7 @@ def main():
         if args.stage == "train":
             fresh = cfg
             for k in ("epochs", "patience", "weight_decay", "lr", "batch", "alpha_str", "focal_alpha",
-                      "alpha_sparse", "alpha_tv", "dropout", "d", "layers", "heads", "mc_passes", "det_thresh"):
+                      "alpha_sparse", "alpha_tv", "dropout", "token_drop", "d", "layers", "heads", "mc_passes", "det_thresh"):
                 setattr(saved.model, k, getattr(fresh.model, k))
             saved.marl, saved.workers, saved.device = fresh.marl, fresh.workers, fresh.device
         cfg = apply_overrides(saved, args.set)
