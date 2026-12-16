@@ -17,3 +17,10 @@ Expected effect: frac_observable 0.32 -> 0.6+, ap_obs and ap_all rise substantia
 PAPER IMPACT: system model must give source emission rates of 1-5 g/s (instead of 0.2-1 g/s) and strength normalisation 5e5 ug/s.
 Result: ap_all 0.120, ap_prior_all 0.091, ratio_vs_prior 1.321, ap_obs 0.144, ap_prior_obs 0.117, frac_observable 0.586, f1_all 0.191, gate_passed False
 
+
+## Reviewer note (outside the loop, 2026-12-17)
+Inverse-crime check run by the reviewer; results and the new top hypothesis H7 (FV-vs-puff operator mismatch)
+are in PROGRAM.md under "Reviewer check". Gate revised to ap_all 0.28 / ap_obs 0.35 / ratio 1.2.
+Iteration 2's emission rates (1-5 g/s PM) are at the high end for urban point sources; keep them for now but
+do not raise them further.
+
