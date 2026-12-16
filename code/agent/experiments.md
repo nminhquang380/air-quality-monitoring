@@ -33,3 +33,11 @@ Expected effect: ap_all 0.12 -> 0.16+, ap_obs 0.14 -> 0.2; ratio vs prior stays 
 PAPER IMPACT: Algorithm 1 should add a matched-filter (adjoint back-projection, SNR-normalised) feature per candidate as an extra input to the candidate queries.
 Result: ap_all 0.135, ap_prior_all 0.097, ratio_vs_prior 1.399, ap_obs 0.162, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.204, gate_passed False
 
+
+## Iteration 5: more training scenarios (H4)
+Hypothesis: the network overfits (train loss falls 0.15 -> 0.07 while val AP plateaus ~0.13); with only 400 training scenarios the static labels are memorised. The 24000 samples are time steps of the same 400 scenarios, so more distinct scenarios is the real lever.
+Change: dev preset n_train_scen 400 -> 800 (val/test unchanged, physics and model unchanged). Needs bank/dataset regeneration (~1.5-2 h) and a longer train stage.
+Expected effect: ap_all 0.135 -> 0.16+, with a smaller train/val gap. If gain is small, next is reading tokens (H3a) or H0 sanity check of the prior under the inverse crime.
+PAPER IMPACT: none (full preset already uses 2000 scenarios).
+Result: ap_all 0.146, ap_prior_all 0.097, ratio_vs_prior 1.509, ap_obs 0.177, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.221, gate_passed False
+

@@ -1,0 +1,8 @@
+I changed one thing this session. The dev preset now trains on 800 scenarios instead of 400, in `aqm/config.py`. I haven't measured any effect yet, because the loop runs the stages next.
+
+- **Why this change:** the last run still overfits. Train loss falls from 0.15 to 0.07 while validation AP stays near 0.13. The 24,000 training samples are time steps of the same 400 scenarios, so more distinct scenarios is the direct fix (H4).
+- **Not tested:** H0, the prior's performance when the truth comes from the same puff operator (the inverse-crime check), is still untested. I'm treating it as a possible next step if this gain is small.
+- **Smoke test:** `bash agent/smoke.sh` passed, with 10 tests passing and "smoke OK".
+- **Stages to re-run:** `agent/next_stages.txt` now says `bank dataset train diagnose`. This will take longer than the usual budget. The last dataset stage took about 57 minutes at 460 scenarios, so I expect roughly 1.5–2 hours here, plus a longer train stage.
+- **Experiments log:** the Iteration 5 entry is appended to `agent/experiments.md`, with `PAPER IMPACT: none` (the full preset already uses 2000 scenarios).
+- **Expected effect:** `ap_all` rising from 0.135 to about 0.16 or more. That would still be well short of the 0.40 gate.

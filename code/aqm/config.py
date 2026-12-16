@@ -177,7 +177,7 @@ def preset(name: str) -> Config:
         # mid-scale preset for fast iteration (agent loop): same physics/geometry as full, ~1/5 of the data
         c = preset("full")
         c.name, c.out_dir = "dev", "results/dev"
-        c.n_train_scen, c.n_val_scen, c.n_test_scen = 400, 60, 40
+        c.n_train_scen, c.n_val_scen, c.n_test_scen = 800, 60, 40
         c.model.epochs = 40
         c.marl.episodes = 480
         return c
