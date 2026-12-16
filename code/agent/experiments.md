@@ -9,3 +9,11 @@ PAPER IMPACT: system model must state that candidate sites have known heights, a
 
 Result: ap_all 0.085, ap_prior_all 0.072, ratio_vs_prior 1.181, ap_obs 0.101, ap_prior_obs 0.091, frac_observable 0.321, f1_all 0.142, gate_passed False
 
+
+## Iteration 2: stronger emitters (observability)
+Hypothesis: the bottleneck is observability, not the model. Stacks (iter 1) barely moved frac_observable (0.30 -> 0.32). With rates 0.2-1 g/s, the plume excess at flight level is a few ug/m3, comparable to sensor noise (sigma0 = 2) and offsets (std 1), so SNR < 2 for most sources regardless of geometry or model.
+Change: scen.rate_min/rate_max 2e5/1e6 -> 1e6/5e6 ug/s (1-5 g/s, typical of industrial point sources). model.s_scale 1e5 -> 5e5 so the strength unit matches; detection thresholds already scale with rate_min. Noise, offsets, wind error, uplink, K_max, N and candidate set unchanged. Needs bank/dataset regeneration.
+Expected effect: frac_observable 0.32 -> 0.6+, ap_obs and ap_all rise substantially. If the gain is small, the remaining problem is model/representation (H3) or memory (H2).
+PAPER IMPACT: system model must give source emission rates of 1-5 g/s (instead of 0.2-1 g/s) and strength normalisation 5e5 ug/s.
+Result: ap_all 0.120, ap_prior_all 0.091, ratio_vs_prior 1.321, ap_obs 0.144, ap_prior_obs 0.117, frac_observable 0.586, f1_all 0.191, gate_passed False
+

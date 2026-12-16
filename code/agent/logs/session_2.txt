@@ -1,0 +1,11 @@
+I made one change this session: stronger emitters. I haven't measured its effect yet. `bash agent/smoke.sh` passes (10 tests plus the tiny end-to-end run).
+
+- **Why:** Observability is the bottleneck. Adding stacks in iteration 1 only moved `frac_observable` from 0.30 to 0.32. With rates of 0.2–1 g/s, the plume excess at flight level is about as large as the sensor noise (sigma0 = 2) and offsets (std 1). That should cap SNR for most sources whatever the model does.
+- **Change:** I made two edits, both in `aqm/config.py`.
+  - `scen.rate_min` and `rate_max` go from 2e5/1e6 to 1e6/5e6 µg/s (1–5 g/s, typical of industrial point sources).
+  - `model.s_scale` goes from 1e5 to 5e5 so the strength unit matches the larger rates. The detection thresholds already scale with `rate_min`.
+  - Sensor noise, offsets, wind error, uplink, `K_max`, N and the candidate set are unchanged.
+- **Stages to re-run:** `bank dataset train diagnose`, written to `agent/next_stages.txt`. The scenarios changed, so the data has to be regenerated.
+- **Expected effect:** `frac_observable` should rise from 0.32 to about 0.6, with `ap_obs` and `ap_all` rising too. If the gain is small, the remaining problems are the representation (H3) or memory (H2).
+- **Not tested:** I skipped H0, the inverse-crime sanity check of the prior, because it needs compute I'm not meant to run.
+- **Log:** The iteration 2 entry is in `agent/experiments.md`, with a `PAPER IMPACT:` line. The system model needs emission rates of 1–5 g/s and the 5e5 strength normalisation.

@@ -35,8 +35,8 @@ class DomainCfg:
 class ScenarioCfg:
     K_min: int = 1
     K_max: int = 3
-    rate_min: float = 2e5         # ug/s
-    rate_max: float = 1e6
+    rate_min: float = 1e6         # ug/s (1-5 g/s: industrial point sources)
+    rate_max: float = 5e6
     diurnal_amp: float = 0.3
     wind_mean_min: float = 2.5
     wind_mean_max: float = 6.0
@@ -105,7 +105,7 @@ class ModelCfg:
     window: int = 6               # L_w + 1 frames
     prior: str = "fista"          # fista | cvx | none
     mu_prior: float = 0.3
-    s_scale: float = 1e5
+    s_scale: float = 5e5          # strength unit, matched to the 5x larger emission rates
     epochs: int = 15
     patience: int = 5                # early stopping on validation loss
     weight_decay: float = 0.05
