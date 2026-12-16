@@ -21,7 +21,12 @@ def candidates(cfg: Config):
     d = cfg.domain
     xs = np.linspace(d.cand_margin, d.Lx - d.cand_margin, d.n_cand_side)
     ys = np.linspace(d.cand_margin, d.Ly - d.cand_margin, d.n_cand_side)
-    return np.array([(x, y, d.cand_height) for x in xs for y in ys])
+    xy = np.array([(x, y) for x in xs for y in ys])
+    # fixed per-site emitter height (inventory-known): ground sources and elevated stacks; independent of scenario seeds
+    r = np.random.default_rng(12345)
+    stack = r.random(len(xy)) < d.stack_frac
+    h = np.where(stack, r.uniform(d.stack_h_min, d.stack_h_max, len(xy)), d.cand_height)
+    return np.column_stack([xy, h])
 
 
 def _rate_fn(base, amp, period, phase):

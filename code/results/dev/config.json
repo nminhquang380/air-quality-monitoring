@@ -25,6 +25,9 @@
   "n_cand_side": 8,
   "cand_margin": 250.0,
   "cand_height": 3.0,
+  "stack_frac": 0.5,
+  "stack_h_min": 15.0,
+  "stack_h_max": 60.0,
   "lattice_n": 40
  },
  "scen": {
@@ -128,7 +131,7 @@
   "focal_alpha": 0.9,
   "alpha_sparse": 0.001,
   "alpha_tv": 0.001,
-  "det_thresh": 0.22062546014785767
+  "det_thresh": 0.2550993859767914
  },
  "marl": {
   "episodes": 480,

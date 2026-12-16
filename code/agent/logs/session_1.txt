@@ -1,0 +1,15 @@
+Iteration 1 tests H1 (source height). I made one change, and `bash agent/smoke.sh` passes (10 tests plus the tiny end-to-end run). I haven't run the dev-scale pipeline, so the effect on `ap_all` is unmeasured.
+
+**Change:** `candidates()` in `aqm/scenario.py` now gives each candidate site a fixed height. About half the sites are ground emitters at 3 m. The rest are stacks at 15–60 m. The heights come from a seeded generator that doesn't depend on the scenario, so they are the same in every scenario. The new knobs are `domain.stack_frac`, `stack_h_min` and `stack_h_max` in `aqm/config.py`.
+
+**Why it stays within the rules:**
+- The ground-truth solver and the puff operator both read source height from the candidate list, so it works like an emission inventory.
+- That means no leakage and no inverse crime.
+
+**Stages to re-run:** `bank dataset train diagnose`, written to `agent/next_stages.txt`. Source heights change the truth fields, so the data has to be regenerated.
+
+**Expected effect:** Stacks should put more plume at flight level, so the observable fraction should rise from about 0.30 to 0.5 or more, and `ap_obs` and `ap_all` with it.
+
+**Paper impact:** The system model must say that candidate sites have known heights, mixing ground sources at 3 m and stacks at 15–60 m. I recorded this in `agent/experiments.md` under "Iteration 1".
+
+I did not run H0 (the inverse-crime check on the physics prior). It needs a separate script run.

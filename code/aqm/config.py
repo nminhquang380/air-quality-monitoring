@@ -24,7 +24,10 @@ class DomainCfg:
     z_station: float = 3.0
     n_cand_side: int = 6          # candidate lattice n x n (|C| = n^2)
     cand_margin: float = 250.0
-    cand_height: float = 3.0
+    cand_height: float = 3.0      # height of ground-level emitters (m)
+    stack_frac: float = 0.5       # fraction of candidate sites that are elevated stacks (inventory-known)
+    stack_h_min: float = 15.0     # stack height range (m)
+    stack_h_max: float = 60.0
     lattice_n: int = 20           # receptor lattice per level (n x n) used by interpolation / network
 
 
