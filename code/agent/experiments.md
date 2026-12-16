@@ -73,3 +73,11 @@ Expected effect: ap_all 0.159 -> 0.17, later AP peak. If no gain, set token_drop
 PAPER IMPACT: none (regularization detail).
 Result: ap_all 0.140, ap_prior_all 0.097, ratio_vs_prior 1.451, ap_obs 0.172, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.215, gate_passed False
 
+
+## Iteration 10: revert lattice-token dropout
+Hypothesis: iteration 9 token dropout hurt (ap_all 0.159 -> 0.140, ap_obs 0.196 -> 0.172), so the lattice evidence is not redundant enough to survive random token removal.
+Change: model.token_drop 0.2 -> 0.0 (config.py), restoring the iteration 8 configuration (dropout 0.2). Stages: train diagnose only.
+Expected effect: ap_all returns to ~0.159 (iteration 8 level; small noise possible).
+PAPER IMPACT: none.
+Result: ap_all 0.140, ap_prior_all 0.097, ratio_vs_prior 1.451, ap_obs 0.172, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.215, gate_passed False
+

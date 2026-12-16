@@ -1,0 +1,5 @@
+I reverted iteration 9, because token dropout lowered `ap_all` from 0.159 to 0.140 and `ap_obs` from 0.196 to 0.172. I set `model.token_drop` back to 0.0 in `aqm/config.py`. That restores the iteration 8 setup, which keeps dropout 0.2 and the self-attention layer. This is a revert, not a new hypothesis. I didn't start the recurrent-belief or reading-token ideas, because one change per session keeps the effect attributable.
+
+`bash agent/smoke.sh` passes (10 tests, then "smoke OK"). I wrote `train diagnose` to `agent/next_stages.txt`, since no data or features changed. I appended the Iteration 10 entry to `agent/experiments.md`, with no paper impact.
+
+I expect `ap_all` to come back to about 0.159. That is still well short of the 0.40 gate. The `ap_obs` gate of 0.50 also looks out of reach. Regularization tweaks have given only small gains, so the last two iterations (11 and 12) would need a structural change, such as reading tokens (H3a) or a recurrent belief (H2).
