@@ -1,0 +1,7 @@
+This session made one change: I raised `model.dropout` from 0.2 to 0.3 in `aqm/config.py`. I haven't measured its effect, so I don't know yet whether it helps `ap_all`. `bash agent/smoke.sh` passed (10 tests, then "smoke OK").
+
+- **Why this change:** this is the last iteration. Raising dropout from 0.1 to 0.2 in iteration 8 was the only regularization change that helped (+0.005 AP), and the net still overfits after about epoch 9.
+- **Stages to re-run:** `train diagnose`, written to `agent/next_stages.txt`. The train stage already refreshes `dropout` from the preset, so the new value will apply.
+- **Expected effect:** `ap_all` rises from 0.159 to about 0.163. That is nowhere near the 0.40 gate.
+- **Fallback:** if it comes out worse, the 0.2 setting from iterations 8 and 11 is the best known configuration.
+- **Log:** I added the iteration 12 entry to `agent/experiments.md`. It says there is no paper impact, since this is a hyper-parameter change only.

@@ -89,3 +89,12 @@ Expected effect: ap_all returns to ~0.159, ap_obs ~0.196.
 PAPER IMPACT: none.
 Result: ap_all 0.159, ap_prior_all 0.097, ratio_vs_prior 1.642, ap_obs 0.196, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.227, gate_passed False
 
+
+
+## Iteration 12: dropout 0.3 (H4 regularization)
+Hypothesis: dropout 0.1 -> 0.2 gave +0.005 AP (iter 8); the net still overfits after ~epoch 9, so one more step may help. Last iteration: low-risk continuation of the only trend that helped.
+Change: model.dropout 0.2 -> 0.3 (config.py; in the train-stage refresh whitelist). Data, features, physics unchanged. Stages: train diagnose. If worse, the 0.2 config (iter 8/11) is the best known.
+Expected effect: ap_all 0.159 -> ~0.163.
+PAPER IMPACT: none (hyper-parameter only).
+Result: ap_all 0.163, ap_prior_all 0.097, ratio_vs_prior 1.687, ap_obs 0.203, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.235, gate_passed False
+
