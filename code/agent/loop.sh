@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Automated improve-run-score loop for the attribution model (PROTECTED file).
 #
-#   cd code && tmux new -s agent 'bash agent/loop.sh 12 20'     # at most 12 iterations or 20 hours
+#   cd code && tmux new -s agent 'bash agent/loop.sh 12 20 [first_iteration]'   # at most 12 iterations or 20 hours
 #
 # Each iteration: a headless Claude Code session (claude -p) reads agent/PROGRAM.md + history, makes one change
 # and smoke-tests it; this script then runs the requested stages at dev scale, scores with agent/score.py,
@@ -11,6 +11,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 MAX_IT="${1:-12}"
 MAX_H="${2:-20}"
+START="${3:-1}"          # first iteration number (so logs/experiments.md numbering continues)
 OUT=results/dev
 BR=agent-loop
 T_END=$(( $(date +%s) + MAX_H * 3600 ))
@@ -60,7 +61,7 @@ if [[ ! -f "$OUT/score.json" ]]; then
   commit "agent-loop: iteration 0 (dev baseline)"
 fi
 
-for (( it=1; it<=MAX_IT; it++ )); do
+for (( it=START; it<START+MAX_IT; it++ )); do
   if (( $(date +%s) > T_END )); then echo "time budget reached"; break; fi
   if python3 -c "import json,sys; sys.exit(0 if json.load(open('$OUT/score.json')).get('gate_passed') else 1)" 2>/dev/null; then
     echo "gate passed; stopping"; break
@@ -69,7 +70,7 @@ for (( it=1; it<=MAX_IT; it++ )); do
   rm -f agent/next_stages.txt
   PROMPT="$(cat agent/PROGRAM.md)
 
-This is iteration $it of at most $MAX_IT. Begin."
+This is iteration $it (this run: at most $MAX_IT iterations). Begin."
   # shellcheck disable=SC2086
   timeout 2h claude -p "$PROMPT" --max-turns 120 --permission-mode acceptEdits \
     --allowedTools "Read,Edit,Write,Glob,Grep,Bash(python3:*),Bash(bash agent/smoke.sh),Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(git show:*),Bash(ls:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(grep:*),Bash(wc:*),Bash(nvidia-smi:*)" \
