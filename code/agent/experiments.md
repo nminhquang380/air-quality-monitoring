@@ -217,3 +217,12 @@ Expected effect: ap_prior_all 0.097 -> 0.12+, ap_all 0.163 -> 0.18+.
 PAPER IMPACT: same as iteration 13 (puff operator: class E urban sigmas x1.3, initial size 30 m, calibrated on training-scenario FV fields).
 Result: ap_all 0.190, ap_prior_all 0.113, ratio_vs_prior 1.676, ap_obs 0.233, ap_prior_obs 0.145, frac_observable 0.638, f1_all 0.239, gate_passed False
 
+
+
+## Iteration 19: emission lookback columns in the physics prior (H7c)
+Hypothesis: plumes observed in the window were emitted before it; with emission columns only inside the window the FISTA prior (and the adjoint feature) cannot explain them. Reviewer check: lookback gave +0.06 AP under the inverse crime.
+Change: `ModelCfg.prior_lookback = 8`: `env.window_system(lookback=8)` adds 8 emission frames before the first observation frame (columns only; readings, background and offset design unchanged); `fista_prior(We=...)` fits emission frames H+8 and the last W columns are passed on as before (prior and adjoint feature keep shape). Truth stays FV, inversion stays puff; no ground truth used. Stages: bank dataset train diagnose is not needed for bank; dataset train diagnose.
+Expected effect: ap_prior_all 0.113 -> 0.13+, ap_all 0.190 -> 0.21+.
+PAPER IMPACT: the inversion's emission-rate unknowns span the window plus 8 earlier frames (transport delay); update the system model/Algorithm 1 accordingly.
+Result: ap_all 0.189, ap_prior_all 0.114, ratio_vs_prior 1.656, ap_obs 0.231, ap_prior_obs 0.147, frac_observable 0.638, f1_all 0.239, gate_passed False
+

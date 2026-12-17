@@ -30,7 +30,7 @@ def _design(A, obs_tau, obs_uav, Phi, W, N):
 
 
 def fista_prior(A, y, sigma, obs_tau, obs_uav, Phi, Nc, W, N, mu=0.3, s_scale=1e5,
-                sigma_b=0.05, b0_std=1.0, iters=500, return_adj=False):
+                sigma_b=0.05, b0_std=1.0, iters=500, return_adj=False, We=None):
     """Accelerated proximal gradient on Theta after profiling out the nuisance terms.
 
     For fixed Theta the background coefficients and offsets solve a ridge problem in
@@ -38,6 +38,7 @@ def fista_prior(A, y, sigma, obs_tau, obs_uav, Phi, Nc, W, N, mu=0.3, s_scale=1e
     M = I - Xn (Xn^T Xn + Dn)^{-1} Xn^T, r = y_w - X_theta theta (whitened).  This keeps
     the step size set by the source operator alone (the offset prior is very stiff).
     """
+    We = We or W                    # emission frames (>= W: lookback columns before the observation window)
     A = np.asarray(A) * s_scale
     w = 1.0 / np.asarray(sigma)
     Xb, Xo = _design(A, obs_tau, obs_uav, Phi, W, N)
@@ -62,7 +63,7 @@ def fista_prior(A, y, sigma, obs_tau, obs_uav, Phi, Nc, W, N, mu=0.3, s_scale=1e
     if return_adj:
         # matched-filter statistic per (candidate, frame): adjoint back-projection of the whitened,
         # background/offset-projected residual, normalised by its noise std (an SNR; H3b)
-        adj = (b / np.sqrt(np.maximum(np.diag(Q), 1e-12))).reshape(W, Nc).T
+        adj = (b / np.sqrt(np.maximum(np.diag(Q), 1e-12))).reshape(We, Nc).T
     Lip = 2 * np.linalg.norm(Q, 2) + 1e-12
     step = 1.0 / Lip
     nT = Xt.shape[1]
@@ -72,23 +73,23 @@ def fista_prior(A, y, sigma, obs_tau, obs_uav, Phi, Nc, W, N, mu=0.3, s_scale=1e
     for _ in range(iters):
         g = 2 * (Q @ z - b)
         xn = z - step * g
-        th = np.maximum(xn.reshape(W, Nc).T, 0.0)
+        th = np.maximum(xn.reshape(We, Nc).T, 0.0)
         nr = np.linalg.norm(th, axis=1, keepdims=True)
         th = th * np.maximum(1 - step * mu / np.maximum(nr, 1e-12), 0.0)
         xn = th.T.ravel()
         tn = (1 + np.sqrt(1 + 4 * tk ** 2)) / 2
         z = xn + ((tk - 1) / tn) * (xn - x)
         x, tk = xn, tn
-    th = x.reshape(W, Nc).T * s_scale
+    th = x.reshape(We, Nc).T * s_scale
     return (th, adj) if return_adj else th
 
 
 def physics_prior(kind, A, y, sigma, obs_tau, obs_uav, Phi, Nc, W, N, mu=0.3, s_scale=1e5,
-                  sigma_b=0.05, b0_std=1.0):
+                  sigma_b=0.05, b0_std=1.0, We=None):
     if kind == "none" or len(y) == 0:
         return np.zeros((Nc, W))
     if kind == "fista":
-        return fista_prior(A, y, sigma, obs_tau, obs_uav, Phi, Nc, W, N, mu, s_scale, sigma_b, b0_std)
+        return fista_prior(A, y, sigma, obs_tau, obs_uav, Phi, Nc, W, N, mu, s_scale, sigma_b, b0_std, We=We)
     if kind == "cvx":
         sol = solve_window(A, y, sigma, obs_tau, obs_uav, Phi, Nc, W, N, mu=mu, nu=0.1 * mu,
                            sigma_b=sigma_b, b0_std=b0_std, s_scale=s_scale)

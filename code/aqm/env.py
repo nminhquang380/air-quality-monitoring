@@ -158,15 +158,17 @@ class SwarmEnv:
             self._rows[key] = v
         return self._rows[key]
 
-    def window_system(self, true_wind=False, span=None):
+    def window_system(self, true_wind=False, span=None, lookback=0):
         """Stacked operator, readings and indices for the current window (delivered only);
-        `span` > W extends it into the past (history for the physics prior)."""
+        `span` > W extends it into the past (history for the physics prior); `lookback` adds that many
+        emission frames before the first observation frame (columns only; readings are unchanged)."""
         taus = self._window(span)
         lo = taus[0]
+        etaus = list(range(lo - lookback, lo)) + taus
         rds = [r for r in self.delivered if lo <= r["step"] <= taus[-1]]
         if not rds:
             return None
-        A = np.array([np.concatenate([self._row(r, te, true_wind) for te in taus]) for r in rds])
+        A = np.array([np.concatenate([self._row(r, te, true_wind) for te in etaus]) for r in rds])
         y = np.array([r["y"] for r in rds])
         ctrue = np.array([r["ctrue"] for r in rds])
         sig = np.array([np.sqrt(noise_variance(max(r["y"], 0.0), self.sp)) if r["uav"] >= 0
@@ -175,7 +177,7 @@ class SwarmEnv:
         ouav = np.array([r["uav"] for r in rds])
         Phi = np.array([polynomial_background_basis(r["pts"], self.cfg.domain.Lx, self.cfg.domain.Ly).mean(0)
                         for r in rds])
-        return dict(A=A, y=y, sig=sig, otau=otau, ouav=ouav, Phi=Phi, ctrue=ctrue, taus=taus)
+        return dict(A=A, y=y, sig=sig, otau=otau, ouav=ouav, Phi=Phi, ctrue=ctrue, taus=taus, lookback=lookback)
 
     def features(self, prior_kind=None):
         """Model input for the current step: Kriging field/variance per frame (W, L, n, n),
@@ -210,7 +212,9 @@ class SwarmEnv:
         # group-sparse coupling across frames pools evidence from readings older than the model window;
         # only the columns of the last W frames are passed on
         H = self.W * max(int(c.model.prior_span), 1)
-        sysw = self.window_system(span=H)
+        kind = prior_kind or c.model.prior
+        lb = int(c.model.prior_lookback) if kind == "fista" else 0
+        sysw = self.window_system(span=H, lookback=lb)
         kind = prior_kind or c.model.prior
         adj_on = bool(c.model.adjoint) and kind == "fista"
         if sysw is None:
@@ -221,10 +225,10 @@ class SwarmEnv:
             kw = dict(mu=c.model.mu_prior, s_scale=c.model.s_scale, sigma_b=c.sens.sigma_b, b0_std=c.sens.b_init_std)
             if adj_on:
                 from .prior import fista_prior
-                prior, adj = fista_prior(*args, **kw, return_adj=True)
+                prior, adj = fista_prior(*args, **kw, return_adj=True, We=H + lb)
                 adj = np.arcsinh(adj / 3.0)[:, -self.W:]
             else:
-                prior, adj = physics_prior(kind, *args, **kw), np.zeros((self.Nc, self.W))
+                prior, adj = physics_prior(kind, *args, **kw, We=H + lb), np.zeros((self.Nc, self.W))
             prior = prior[:, -self.W:]
         if c.model.adjoint:      # extra columns [W:2W] carry the matched-filter feature; prior stays [:W]
             prior = np.concatenate([prior, adj], axis=1)

@@ -1,0 +1,16 @@
+Iteration 19 is set up and `agent/smoke.sh` passes (10 tests plus the tiny end-to-end run). I haven't measured the effect yet, since the loop runs the stages next.
+
+Iteration 18 scored `ap_all` 0.190, `ap_obs` 0.233 and a ratio of 1.68 against the prior (0.113). The gate needs 0.28, 0.35 and 1.2, so it still fails.
+
+**Change (H7c, emission lookback):**
+- The physics prior can now fit emission rates for 8 frames before the observation window. This addresses plumes in transit that were emitted before the window. It gave +0.06 AP in the reviewer's check under the inverse crime.
+- `aqm/config.py` has a new `prior_lookback = 8` setting.
+- `env.window_system` adds the earlier emission columns. The readings and the background and offset design are unchanged.
+- `fista_prior` takes a `We` argument for the number of emission frames. The prior and adjoint feature still pass on the last W frames, so their shapes don't change.
+- No ground truth is used, the truth stays the FV solver, and the inversion stays the puff model. The lookback applies only to the `fista` prior; the `cvx` prior is untouched.
+
+**Stages to re-run:** `dataset train diagnose` (written to `agent/next_stages.txt`). The prior is part of the features, so the dataset has to be regenerated.
+
+**Expected effect:** `ap_prior_all` from 0.113 to about 0.13 or more, and `ap_all` from 0.190 to about 0.21 or more.
+
+I appended the iteration 19 entry to `agent/experiments.md`, including the `PAPER IMPACT:` line: the emission unknowns now span the window plus 8 earlier frames.
