@@ -5,7 +5,7 @@
 #
 # Each iteration: a headless Claude Code session (claude -p) reads agent/PROGRAM.md + history, makes one change
 # and smoke-tests it; this script then runs the requested stages at dev scale, scores with agent/score.py,
-# appends the score to agent/experiments.md, commits and pushes branch agent-loop. Stops when the gate passes.
+# appends the score to agent/experiments.md and commits on branch agent-loop (pushes only with PUSH=1). Stops when the gate passes.
 # Extra flags for claude (e.g. a model) via CLAUDE_ARGS="--model claude-opus-5-5".
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -27,7 +27,10 @@ PROTECTED=(agent/score.py agent/PROGRAM.md agent/loop.sh agent/smoke.sh)
 SNAP="$(mktemp -d)"
 for f in "${PROTECTED[@]}"; do cp "$f" "$SNAP/$(basename "$f")"; done
 
-push () { git push -q -u origin "$BR" 2>&1 | tail -2 || echo "(push failed; results are committed locally)"; }
+push () {   # opt-in: PUSH=1 bash agent/loop.sh ...  (default: commit locally only; push by hand)
+  [[ "${PUSH:-0}" == "1" ]] || return 0
+  git push -q -u origin "$BR" 2>&1 | tail -2 || echo "(push failed; results are committed locally)"
+}
 
 commit () {   # $1 = message
   git add -A aqm agent experiments tests "$OUT" run_all.sh README.md requirements.txt
