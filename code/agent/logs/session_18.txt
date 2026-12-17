@@ -1,0 +1,8 @@
+I made no code change this session. The code is identical to iteration 13, so the calibrated puff operator (H7a) still hasn't been scored.
+
+Iterations 13–16 failed only because `python3` had no cvxpy. This session's `python3` is the `aqm` conda env, which has cvxpy and torch. `bash agent/smoke.sh` passed: 10 tests and the tiny end-to-end run.
+
+- **Stages:** `agent/next_stages.txt` is set to `dataset train diagnose`.
+- **Log:** I appended the Iteration 18 entry to `agent/experiments.md`.
+- **Expected effect:** `ap_prior_all` should rise from 0.097 to 0.12 or more, and `ap_all` from 0.163 to 0.18 or more. The gate needs `ap_all` at 0.28.
+- **Paper impact:** the same as iteration 13. The puff operator uses class E urban sigmas ×1.3 and an initial size of 30 m, calibrated on training-scenario FV fields.

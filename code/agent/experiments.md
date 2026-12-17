@@ -209,3 +209,11 @@ ERROR tests/test_core.py
 1 error in 0.46s
 ```
 
+
+## Iteration 18: run calibrated puff operator (H7a), unchanged (fifth attempt)
+Hypothesis: iterations 13-16 failed only on the interpreter (no cvxpy); H7a is still untested. This session's python3 is the `aqm` conda env (cvxpy+torch present) and smoke.sh passes (10 tests + tiny e2e).
+Change: none (code identical to iteration 13). Stages: dataset train diagnose.
+Expected effect: ap_prior_all 0.097 -> 0.12+, ap_all 0.163 -> 0.18+.
+PAPER IMPACT: same as iteration 13 (puff operator: class E urban sigmas x1.3, initial size 30 m, calibrated on training-scenario FV fields).
+Result: ap_all 0.190, ap_prior_all 0.113, ratio_vs_prior 1.676, ap_obs 0.233, ap_prior_obs 0.145, frac_observable 0.638, f1_all 0.239, gate_passed False
+
