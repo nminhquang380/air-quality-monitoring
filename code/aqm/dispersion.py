@@ -39,16 +39,17 @@ def met_to_math_dir(from_deg: np.ndarray | float) -> np.ndarray:
     return np.deg2rad(90.0 - to_deg)
 
 
-def urban_sigmas(d: np.ndarray, stability: str = "D", sigma0: float = 5.0):
+def urban_sigmas(d: np.ndarray, stability: str = "D", sigma0: float = 5.0, scale: float = 1.0):
     """Horizontal and vertical spread after travel distance d (m).
 
     sigma0 is the initial source size added in quadrature, which keeps the
-    puff finite at d -> 0.
+    puff finite at d -> 0.  `scale` multiplies the Briggs coefficients (effective
+    eddy-diffusion calibration against the coarse-grid reference solver).
     """
     fy, fz = _URBAN[stability.upper()]
     d = np.maximum(np.asarray(d, dtype=float), 0.0)
-    sy = np.sqrt(fy(d) ** 2 + sigma0 ** 2)
-    sz = np.sqrt(fz(d) ** 2 + sigma0 ** 2)
+    sy = np.sqrt((scale * fy(d)) ** 2 + sigma0 ** 2)
+    sz = np.sqrt((scale * fz(d)) ** 2 + sigma0 ** 2)
     return sy, sz
 
 
@@ -63,7 +64,7 @@ def _vertical_kernel(z, z0, sz, zmix, n_images: int = 2):
 
 
 def puff_concentration(rec, src, dx_adv, dy_adv, travel, stability="D", zmix=1000.0,
-                       sigma0=5.0, mass=1.0):
+                       sigma0=5.0, mass=1.0, scale=1.0):
     """Concentration of a puff of `mass` released at `src` after it has been
     advected by (dx_adv, dy_adv) along a path of length `travel`.
 
@@ -75,7 +76,7 @@ def puff_concentration(rec, src, dx_adv, dy_adv, travel, stability="D", zmix=100
     dx_adv = np.atleast_1d(dx_adv)[None, :]
     dy_adv = np.atleast_1d(dy_adv)[None, :]
     travel = np.atleast_1d(travel)[None, :]
-    sy, sz = urban_sigmas(travel, stability, sigma0)
+    sy, sz = urban_sigmas(travel, stability, sigma0, scale)
     cx = src[0] + dx_adv
     cy = src[1] + dy_adv
     rx = rec[:, 0:1] - cx
@@ -99,7 +100,8 @@ class PuffOperator:
     """
 
     def __init__(self, candidates, dt, wind_speed, wind_dir, stability="D",
-                 zmix=1000.0, sigma0=5.0, n_sub=4):
+                 zmix=1000.0, sigma0=5.0, n_sub=4, sigma_scale=1.0):
+        self.sigma_scale = sigma_scale
         self.cand = np.asarray(candidates, float)
         self.dt = float(dt)
         self.ws = np.asarray(wind_speed, float)
@@ -138,7 +140,7 @@ class PuffOperator:
         G = np.zeros((rec.shape[0], self.cand.shape[0]))
         for k, src in enumerate(self.cand):
             G[:, k] = puff_concentration(rec, src, dxa, dya, trav, self.stab, self.zmix,
-                                         self.sigma0, mass).sum(axis=1)
+                                         self.sigma0, mass, self.sigma_scale).sum(axis=1)
         return G
 
     def window_matrix(self, rows, t_obs_list, taus):

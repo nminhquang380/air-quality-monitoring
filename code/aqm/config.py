@@ -108,6 +108,10 @@ class ModelCfg:
     prior_span: int = 2           # physics prior fitted over prior_span x window frames (memory)
     adjoint: bool = True          # extra per-candidate matched-filter (adjoint back-projection) feature
     token_drop: float = 0.0      # train-time (and MC) random dropping of whole lattice tokens
+    # inversion-operator calibration against FV fields of TRAINING scenarios (corr 0.79 -> 0.87, see experiments.md iter 13)
+    puff_stability: str = "E"
+    puff_sigma_scale: float = 1.3  # scale of the Briggs sigmas
+    puff_sigma0: float = 30.0      # initial source size (m); the 50 m FV cell smears a point source
     cand_self_attn: bool = True   # self-attention among candidate queries after the cross-attention
     s_scale: float = 5e5          # strength unit, matched to the 5x larger emission rates
     epochs: int = 15

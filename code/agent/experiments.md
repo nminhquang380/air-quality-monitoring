@@ -98,3 +98,31 @@ Expected effect: ap_all 0.159 -> ~0.163.
 PAPER IMPACT: none (hyper-parameter only).
 Result: ap_all 0.163, ap_prior_all 0.097, ratio_vs_prior 1.687, ap_obs 0.203, ap_prior_obs 0.128, frac_observable 0.586, f1_all 0.235, gate_passed False
 
+
+
+## Iteration 13: calibrated puff operator (H7a)
+Hypothesis: the FV-vs-puff operator mismatch limits the physics prior and every feature built on it (prior AP 0.097 vs 0.28 under the inverse crime). The puff operator's free parameters can be calibrated by least squares against FV fields of TRAINING scenarios (tracer-style calibration; truth stays FV, inversion stays puff, so no inverse crime).
+Change: new `ModelCfg.puff_stability/puff_sigma_scale/puff_sigma0` passed to both PuffOperators in env.py (PuffOperator got `sigma_scale`). Scan on 12 training scenarios x 3 steps x 40 random receptors at flight levels (FV excess over bg vs puff A r, single fitted gain): correlation D/scale 1/sigma0 5 (old) 0.79 -> E/scale 1.3/sigma0 30 0.87 (D best 0.82; optimum flat for sigma0 30-45). Best gain ~0.65, i.e. the puff over-predicts ~1.5x, absorbed by the strength scale. Scan script in this session was /tmp/calib.py (not kept). Stages: dataset train diagnose (bank unchanged; prior/adjoint features are stored in the dataset). Note: smoke.sh could not run in this session (cvxpy not importable under python3); only py_compile and a direct PuffOperator call were checked.
+Expected effect: ap_prior_all 0.097 -> 0.12+, ap_all 0.163 -> 0.18+. If the gain is small, next is (c) lookback emission columns (env.window_system), then H1/H2.
+PAPER IMPACT: the inversion operator should be described as a Gaussian puff with Pasquill class E urban sigmas scaled by 1.3 and initial size 30 m, calibrated against reference-solver fields on training scenarios.
+Result: SMOKE TEST FAILED (stages not run)
+```
+
+==================================== ERRORS ====================================
+_____________________ ERROR collecting tests/test_core.py ______________________
+ImportError while importing test module '/data/home/ad/21503254/air-quality-monitoring/code/tests/test_core.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/home/ad/21503254/anaconda3/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+tests/test_core.py:13: in <module>
+    from aqm.inversion import polynomial_background_basis, solve_window
+aqm/inversion.py:17: in <module>
+    import cvxpy as cp
+E   ModuleNotFoundError: No module named 'cvxpy'
+=========================== short test summary info ============================
+ERROR tests/test_core.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.50s
+```
+

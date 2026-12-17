@@ -1,0 +1,19 @@
+Iteration 13 changes the puff operator's parameters (H7a), but I couldn't run `bash agent/smoke.sh` this session. It stops at test collection because `python3` has no `cvxpy` (`aqm/inversion.py` imports it). I checked that `env.py`, `dispersion.py` and `config.py` compile. I also called a `PuffOperator` directly with the new parameters, and it returned a finite value. Check that the loop's Python has `cvxpy` before trusting this run.
+
+**Change:**
+- `PuffOperator` takes a new `sigma_scale` that multiplies the Briggs sigmas (`aqm/dispersion.py`).
+- `ModelCfg` has three new fields: `puff_stability`, `puff_sigma_scale` and `puff_sigma0` (`aqm/config.py`).
+- Both operators in `aqm/env.py` now read these fields instead of the hard-coded stability class D and sigma0 of 5.
+- Defaults are stability E, sigma scale 1.3, sigma0 30 m.
+
+**How I chose the values:**
+- I scanned stability, sigma scale and sigma0 against FV fields from 12 training scenarios, 3 time steps each and 40 random flight-level receptors, with one fitted gain.
+- Correlation between the puff prediction and FV rose from 0.79 (old operator) to 0.87 (E, 1.3, 30). The optimum is flat for sigma0 between 30 and 45.
+- The fitted gain was about 0.65, so the puff over-predicts by roughly 1.5x. That is much less than the 3–4x peak ratio in the reviewer note, and the strength scale absorbs it.
+- Only training scenarios were used, and truth stays FV, so there is no leakage and no inverse crime.
+
+**Stages:** `agent/next_stages.txt` holds `dataset train diagnose`. The bank is unchanged, and the stored prior and adjoint features are rebuilt in the dataset stage.
+
+**Expected effect:** `ap_prior_all` rises from 0.097 to about 0.12 or more, and `ap_all` from 0.163 to about 0.18. If the gain is small, the next step is the lookback emission columns (H7c).
+
+The iteration 13 entry in `agent/experiments.md` includes the `PAPER IMPACT:` line. I didn't commit anything.

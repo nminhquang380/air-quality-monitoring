@@ -1,1 +1,1 @@
-train diagnose
+dataset train diagnose

@@ -73,10 +73,12 @@ class SwarmEnv:
         sp_true, dr_true = self.bank.speed[self.j], self.bank.direc[self.j]
         self.wind_meas = (np.clip(sp_true + self.rng.normal(0, 0.3, len(sp_true)), 0.5, None),
                           dr_true + self.rng.normal(0, np.deg2rad(5.0), len(dr_true)))
-        self.op = PuffOperator(self.cand, c.scen.dt, *self.wind_meas, stability="D",
-                               zmix=c.domain.zmix, n_sub=3)
-        self.op_true = PuffOperator(self.cand, c.scen.dt, sp_true, dr_true, stability="D",
-                                    zmix=c.domain.zmix, n_sub=3)
+        self.op = PuffOperator(self.cand, c.scen.dt, *self.wind_meas, stability=c.model.puff_stability,
+                               zmix=c.domain.zmix, n_sub=3, sigma0=c.model.puff_sigma0,
+                               sigma_scale=c.model.puff_sigma_scale)
+        self.op_true = PuffOperator(self.cand, c.scen.dt, sp_true, dr_true, stability=c.model.puff_stability,
+                                    zmix=c.domain.zmix, n_sub=3, sigma0=c.model.puff_sigma0,
+                                    sigma_scale=c.model.puff_sigma_scale)
         self._rows = {}               # cache: (reading id, emission step, true?) -> (Nc,)
         self._krig = {}               # cache: (frame, number of delivered readings in it) -> (mean, var)
         self.alt_log = []
