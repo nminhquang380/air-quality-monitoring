@@ -14,8 +14,10 @@ among candidate cells from sparse, noisy UAV readings; the attribution uncertain
 Maximize `ap_all` = validation average precision of the calibrated presence probabilities over all
 (sample, candidate) pairs, as computed by `agent/score.py`. Stop criterion (gate), all three at once:
 
-- `ap_all >= 0.40` (currently 0.111; base rate 0.048)
-- `ap_obs >= 0.50` (AP when active sources that no reading saw with SNR >= 2 are excluded; currently 0.151)
+- `ap_all >= 0.28` (dev iteration 2: 0.120; base rate 0.044). 0.28 is about what the physics prior reaches
+  under the inverse crime with random trajectories (see "Reviewer check" below), i.e. the realistic ceiling
+  for non-adaptive sampling; the acquisition policy (MARL) is what should go beyond it later.
+- `ap_obs >= 0.35` (AP when active sources that no reading saw with SNR >= 2 are excluded)
 - `ap_all >= 1.2 x ap_prior_all` (the network must add value over the physics prior alone)
 
 ## Evidence so far (full scale: 2000/200/100 scenarios, N = 6 UAVs, 8x8 = 64 candidates, K <= 5, T = 30)
@@ -28,11 +30,34 @@ Maximize `ap_all` = validation average precision of the calibrated presence prob
 - Sources sit at 3 m (cand_height); UAVs fly at 30-110 m; ground plumes reach flight level only far
   downwind and diluted.
 
-## Ranked hypotheses (start at H0; skip ones already tested in agent/experiments.md)
+## Reviewer check (done outside the loop, Dec 17; 12 dev scenarios, sticky trajectories, code of iteration 2)
 
-- H0 Sanity: does the physics prior localize well under the inverse crime (truth from the same puff operator,
-  see experiments/p2_altitude_mismatch.py "crime")? If not, the problem is geometry/identifiability or a bug
-  in operator/prior/background handling, and model work is premature. Write findings to experiments.md.
+Physics prior (FISTA) val AP by ground-truth generator:
+
+| truth | AP all | AP observable |
+|---|---|---|
+| 3D FV solver (as in the pipeline) | 0.117 | 0.137 |
+| puff operator, measured wind (inverse crime) | 0.279 | 0.362 |
+| puff operator, true wind | 0.304 | 0.401 |
+| puff, true wind, emission columns extended 8 frames back ("lookback") | 0.365 | 0.482 |
+
+FV field vs puff prediction (step 20, 8 scenarios): wind direction convention is correct (correlation 0.50 at
+3 m, 0.57 at 50 m, 0.75 at 90 m with the same direction; about 0 when rotated 90 or 180 deg), but the puff
+peak is a median 3-4x larger than the FV peak (up to 20x). So the dominant problem is the
+FV-vs-puff operator mismatch (gain and shape), not observability or wind error. Likely causes: numerical
+diffusion of the coarse FV grid (50 m x 15 m cells) and the puff's urban sigmas / sigma0 / stability class.
+
+## Ranked hypotheses (start at H7; skip ones already tested in agent/experiments.md)
+
+- H7 Operator mismatch (highest priority). Options, try in this order:
+  (a) calibrate the puff operator's free parameters (sigma0, stability class or sigma scaling, an effective
+      transport height for the wind) by least squares against FV fields of TRAINING scenarios only, and use
+      the calibrated operator in the prior. This mirrors calibrating a dispersion model on tracer data and is
+      legitimate (no inverse crime: truth stays FV, inversion stays puff).
+  (b) refine the FV truth grid (nx 40 -> 80, nz_fv 20 -> 40) if (a) shows the FV grid itself is too diffusive
+      (point sources smeared over a 50 m cell); check cost of `bank`.
+  (c) add emission "lookback" columns (emissions from up to 8 frames before the window) in
+      `env.window_system`, which helped +0.06 AP under the inverse crime.
 - H1 Source height: real urban emitters include elevated stacks (10-60 m) as well as ground sources.
   A mixture of stack heights is physically justified and should raise SNR at flight level.
 - H2 Memory: presence is static over the mission but the model only sees a 10-frame window, so evidence from

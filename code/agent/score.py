@@ -13,7 +13,7 @@ import time
 
 import numpy as np
 
-GATE = dict(ap_all=0.40, ap_obs=0.50, ratio_vs_prior=1.2)   # stop criterion (see PROGRAM.md)
+GATE = dict(ap_all=0.28, ap_obs=0.35, ratio_vs_prior=1.2)   # stop criterion (see PROGRAM.md)
 SNR_MIN = 2.0
 
 
