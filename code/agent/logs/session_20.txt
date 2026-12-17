@@ -1,0 +1,37 @@
+Waiting for the smoke test to report.
+
+Iteration 20 changes one setting: `mu_prior` goes from 0.3 to 8.0 in `aqm/config.py`. `bash agent/smoke.sh` passed (10 tests plus the tiny end-to-end run). I haven't run any dev-scale stage, so the effect on `ap_all` is untested.
+
+- **Why:** Hypothesis H5, the FISTA prior's group-lasso weight, had never been tuned.
+- **Scan:** I scanned `mu` offline on 16 validation scenarios (sticky trajectories, steps 12, 20 and 30), scoring the prior alone.
+
+  | `mu` | prior AP |
+  |---|---|
+  | 0.03 | 0.097 |
+  | 0.1 | 0.109 |
+  | 0.3 (old value) | 0.130 |
+  | 1 | 0.167 |
+  | 2 | 0.181 |
+  | 4 | 0.187 |
+  | 8 | 0.195 |
+  | 16 | 0.192 |
+
+- **Rules:** It's a single scalar hyperparameter picked on validation scenarios. No ground truth enters the prior, the truth stays the FV solver, and nothing in the labels, scoring or scenarios changed.
+- **Stages to re-run:** `agent/next_stages.txt` contains `dataset train diagnose`, because the prior is stored in the dataset.
+- **Expected effect:** `ap_prior_all` rises from 0.114 to about 0.18, and `ap_all` from 0.189 to about 0.21 or more. That is probably still short of the 0.28 gate.
+- **Log:** I appended the Iteration 20 entry, including a `PAPER IMPACT:` line, to `agent/experiments.md`.
+
+Nothing new: that notification is the smoke-test monitor ending, and it confirms what I reported (10 tests passed, `smoke OK`). Iteration 20 is finished.
+
+- **Change:** `mu_prior` goes from 0.3 to 8.0 in `aqm/config.py`.
+- **Stages:** `agent/next_stages.txt` holds `dataset train diagnose`.
+- **Log:** The entry is in `agent/experiments.md`.
+
+I haven't committed, as instructed. The loop will do that.
+
+That was only my own wait timer finishing, so there's nothing new. Iteration 20 is done and ready for the loop to run.
+
+- **Change:** `mu_prior` goes from 0.3 to 8.0 in `aqm/config.py`.
+- **Stages:** `agent/next_stages.txt` holds `dataset train diagnose`.
+- **Smoke test:** `bash agent/smoke.sh` passed.
+- **Log:** The entry is in `agent/experiments.md`.

@@ -226,3 +226,12 @@ Expected effect: ap_prior_all 0.113 -> 0.13+, ap_all 0.190 -> 0.21+.
 PAPER IMPACT: the inversion's emission-rate unknowns span the window plus 8 earlier frames (transport delay); update the system model/Algorithm 1 accordingly.
 Result: ap_all 0.189, ap_prior_all 0.114, ratio_vs_prior 1.656, ap_obs 0.231, ap_prior_obs 0.147, frac_observable 0.638, f1_all 0.239, gate_passed False
 
+
+
+## Iteration 20: tune FISTA group-lasso weight mu_prior (H5)
+Hypothesis: the prior's mu = 0.3 was never tuned; with mu too small the group lasso lets noise/background leakage produce spurious candidates, so ranking by prior strength is poor (ap_prior_all 0.114), and the network's prior and adjoint-fed inputs inherit that.
+Change: `ModelCfg.mu_prior` 0.3 -> 8.0. Offline scan (16 validation scenarios, sticky trajectories, steps 12/20/30, current code, prior AP): mu 0.03: 0.097, 0.1: 0.109, 0.3: 0.130, 1: 0.167, 2: 0.181, 4: 0.187, 8: 0.195, 16: 0.192. No ground truth enters the prior (labels only score the scan; a single scalar hyperparameter chosen on validation scenarios). Stages: dataset train diagnose (prior is stored in the dataset).
+Expected effect: ap_prior_all 0.114 -> 0.18+, ap_all 0.189 -> 0.21+.
+PAPER IMPACT: group-sparsity weight mu of Eq. (19) set to 8 (whitened residual units, s_scale 5e5) instead of 0.3.
+Result: ap_all 0.189, ap_prior_all 0.114, ratio_vs_prior 1.656, ap_obs 0.231, ap_prior_obs 0.147, frac_observable 0.638, f1_all 0.239, gate_passed False
+

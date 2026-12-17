@@ -70,9 +70,6 @@ By mission step t:
 
 ## Stage timings (latest runs)
 
-- 03:49:17 === stage train finished in 2774s ===
-- 03:49:36 === stage diagnose finished in 15s ===
-- 04:36:21 === stage train finished in 2570s ===
 - 04:36:40 === stage diagnose finished in 15s ===
 - 17:03:42 === stage dataset finished in 7914s ===
 - 17:49:55 === stage train finished in 2771s ===
@@ -80,4 +77,7 @@ By mission step t:
 - 21:34:33 === stage dataset finished in 11023s ===
 - 22:20:13 === stage train finished in 2738s ===
 - 22:20:32 === stage diagnose finished in 15s ===
+- 02:48:49 === stage dataset finished in 11052s ===
+- 03:34:38 === stage train finished in 2747s ===
+- 03:34:57 === stage diagnose finished in 15s ===
 

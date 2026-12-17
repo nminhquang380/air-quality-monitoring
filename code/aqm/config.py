@@ -104,7 +104,7 @@ class ModelCfg:
     mc_passes: int = 4            # B
     window: int = 6               # L_w + 1 frames
     prior: str = "fista"          # fista | cvx | none
-    mu_prior: float = 0.3
+    mu_prior: float = 8.0
     prior_lookback: int = 8       # extra emission frames before the prior's history (plumes in transit); fista only
     prior_span: int = 2           # physics prior fitted over prior_span x window frames (memory)
     adjoint: bool = True          # extra per-candidate matched-filter (adjoint back-projection) feature
