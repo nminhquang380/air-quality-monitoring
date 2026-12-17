@@ -1,0 +1,10 @@
+Iteration 15 made no code change, and the smoke test failed again, so nothing has been validated.
+
+`bash agent/smoke.sh` stopped at test collection with `ModuleNotFoundError: No module named 'cvxpy'`. The session's `python3` is the anaconda interpreter, and it lacks cvxpy. This is the same failure as iterations 13 and 14. I wasn't allowed to inspect other interpreters or environments, and I didn't pip-install into the shared environment.
+
+The calibrated puff operator (H7a) has still never been run. I re-queued it unchanged:
+
+- **Stages:** `agent/next_stages.txt` now says `dataset train diagnose`.
+- **`agent/experiments.md`:** I appended the Iteration 15 entry, including the PAPER IMPACT line and a note that the interpreter needs fixing.
+
+Before the next run, the interpreter on `PATH` for the agent session needs to be the one with cvxpy and torch, for example by activating the project environment before `agent/loop.sh`. Until that's fixed, each remaining iteration will likely fail the same way.
