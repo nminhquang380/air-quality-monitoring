@@ -1,0 +1,9 @@
+I made no new code change this session. Iteration 13's calibrated puff operator (H7a) is still untested, so I've queued it again. I couldn't run the smoke test.
+
+- **Why iteration 13 never ran:** `smoke.sh` failed on `ModuleNotFoundError: No module named 'cvxpy'`, so none of its stages ran. In this session `python3` is the conda interpreter, which has no cvxpy.
+- **Smoke test again not run:** it fails the same way here. I couldn't switch to `/usr/bin/python3` or override `PATH`, because those commands needed approval this session. Smoke passed through iteration 12, so a Python with cvxpy existed then. Please check which interpreter the loop uses.
+- **What I did check:** `py_compile` passes on `aqm/env.py`, `aqm/config.py` and `aqm/pipeline.py`. The `puff_stability`, `puff_sigma_scale` and `puff_sigma0` settings are still wired into both puff operators.
+- **Files written:** `agent/next_stages.txt` now says `dataset train diagnose`, and `agent/experiments.md` has an Iteration 14 entry saying this is a re-run with no change.
+- **Expected result:** `ap_prior_all` rising from 0.097 to about 0.12 or more, and `ap_all` from 0.163 to about 0.18 or more.
+
+If this run shows too little gain, the next step is lookback emission columns (H7c), then H1 and H2.
