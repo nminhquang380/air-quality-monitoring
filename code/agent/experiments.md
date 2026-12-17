@@ -182,3 +182,30 @@ ERROR tests/test_core.py
 1 error in 0.46s
 ```
 
+
+## Iteration 16: re-queue calibrated puff operator (H7a), unchanged (fourth attempt)
+Hypothesis: iterations 13-15 failed only because session python3 lacks cvxpy; H7a is still untested.
+Change: none (code identical to iteration 13). Re-checked: import cvxpy fails again; no other interpreter is reachable from this session. ACTION NEEDED from the operator: run agent/loop.sh with the project env activated (cvxpy/torch). Stages: dataset train diagnose.
+Expected effect: ap_prior_all 0.097 -> 0.12+, ap_all 0.163 -> 0.18+.
+PAPER IMPACT: same as iteration 13 (puff operator: class E urban sigmas x1.3, initial size 30 m, calibrated on training-scenario FV fields).
+Result: SMOKE TEST FAILED (stages not run)
+```
+
+==================================== ERRORS ====================================
+_____________________ ERROR collecting tests/test_core.py ______________________
+ImportError while importing test module '/data/home/ad/21503254/air-quality-monitoring/code/tests/test_core.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/home/ad/21503254/anaconda3/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+tests/test_core.py:13: in <module>
+    from aqm.inversion import polynomial_background_basis, solve_window
+aqm/inversion.py:17: in <module>
+    import cvxpy as cp
+E   ModuleNotFoundError: No module named 'cvxpy'
+=========================== short test summary info ============================
+ERROR tests/test_core.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.46s
+```
+
