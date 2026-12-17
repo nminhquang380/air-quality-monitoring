@@ -19,6 +19,10 @@ export BASH_DEFAULT_TIMEOUT_MS=900000 BASH_MAX_TIMEOUT_MS=1800000   # smoke test
 mkdir -p agent/logs "$OUT"
 touch agent/experiments.md
 command -v claude >/dev/null || { echo "claude CLI not found"; exit 1; }
+python3 -c "import cvxpy, torch, scipy, pandas; assert torch.cuda.is_available() or True" 2>/dev/null || {
+  echo "python3 ($(command -v python3)) lacks cvxpy/torch/scipy/pandas. Activate the project env first:"
+  echo "  tmux new -s agent 'source ~/anaconda3/etc/profile.d/conda.sh && conda activate aqm && bash agent/loop.sh 8 12 18'"
+  exit 1; }
 
 if [[ "$(git rev-parse --abbrev-ref HEAD)" != "$BR" ]]; then
   git checkout -B "$BR"
