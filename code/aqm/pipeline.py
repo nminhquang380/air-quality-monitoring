@@ -560,6 +560,12 @@ def main():
         # The training stage takes the optimisation and MARL settings from the current preset, so a code update
         # (e.g. early stopping, episodes per update) applies without rebuilding the bank and dataset.
         saved = from_dict(json.load(open(cfg_path)))
+        # physics-prior / operator settings are code-level choices, not data geometry: always take them from the
+        # current preset (a stale config.json silently kept mu_prior = 0.3 in iteration 20 of the agent loop)
+        for k in ("prior", "mu_prior", "prior_lookback", "prior_span", "adjoint",
+                  "puff_stability", "puff_sigma_scale", "puff_sigma0"):
+            if hasattr(cfg.model, k):
+                setattr(saved.model, k, getattr(cfg.model, k))
         if args.stage == "train":
             fresh = cfg
             for k in ("epochs", "patience", "weight_decay", "lr", "batch", "alpha_str", "focal_alpha",
@@ -567,7 +573,7 @@ def main():
                 setattr(saved.model, k, getattr(fresh.model, k))
             saved.marl, saved.workers, saved.device = fresh.marl, fresh.workers, fresh.device
         cfg = apply_overrides(saved, args.set)
-        if args.stage == "train":
+        if args.stage in ("dataset", "train"):
             with open(cfg_path, "w") as f:
                 json.dump(to_dict(cfg), f, indent=1)
     torch.manual_seed(cfg.seed)

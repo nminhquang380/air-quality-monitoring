@@ -235,3 +235,11 @@ Expected effect: ap_prior_all 0.114 -> 0.18+, ap_all 0.189 -> 0.21+.
 PAPER IMPACT: group-sparsity weight mu of Eq. (19) set to 8 (whitened residual units, s_scale 5e5) instead of 0.3.
 Result: ap_all 0.189, ap_prior_all 0.114, ratio_vs_prior 1.656, ap_obs 0.231, ap_prior_obs 0.147, frac_observable 0.638, f1_all 0.239, gate_passed False
 
+
+## Reviewer note (2027-01-01)
+Iteration 20 was NOT a test of mu_prior = 8: the dataset stage loaded results/dev/config.json, which still had
+mu_prior = 0.3, so the prior was regenerated with 0.3 (same class of bug as token_drop in iteration 11). Its
+score (0.189/0.114) is therefore iteration 19 retrained. Fixed in pipeline.py: prior/operator fields
+(mu_prior, prior_lookback, prior_span, adjoint, puff_*) are now always taken from the current preset and the dataset
+stage rewrites config.json. Iteration 19 (lookback 8) gave no gain (0.189 vs 0.190): drop it unless combined with mu.
+Rerun `dataset train diagnose` with mu_prior = 8 to test the real effect.
