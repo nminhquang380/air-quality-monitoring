@@ -120,7 +120,7 @@
   "mc_passes": 10,
   "window": 10,
   "prior": "fista",
-  "mu_prior": 0.3,
+  "mu_prior": 8.0,
   "prior_lookback": 8,
   "prior_span": 2,
   "adjoint": true,
@@ -139,7 +139,7 @@
   "focal_alpha": 0.9,
   "alpha_sparse": 0.001,
   "alpha_tv": 0.001,
-  "det_thresh": 0.6347423791885376
+  "det_thresh": 0.6367543339729309
  },
  "marl": {
   "episodes": 480,
